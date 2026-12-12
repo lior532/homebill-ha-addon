@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>HomeBill — הוצאות משותפות</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">⌂</span><div><h1>HomeBill</h1><p class="sub">הוצאות משותפות, חשבון ברור</p></div></div>
+    <div class="row"><span id="identity" class="sub"></span><button type="button" id="refresh">רענון</button><button type="button" id="new-group">＋ קבוצה חדשה</button></div>
+  </header>
+  <main>
+    <p id="notice" role="status" aria-live="polite">טוען את HomeBill…</p>
+    <section id="retry-box" hidden><p>הבקשה לא הושלמה בוודאות. ניסיון חוזר משתמש באותו מזהה כדי למנוע רישום כפול.</p><button type="button" id="retry">ניסיון חוזר</button></section>
+    <section id="empty" class="panel" hidden><h2>ברוכים הבאים ל־HomeBill</h2><p>פתחו קבוצה ראשונה כדי להתחיל. כל חבר בעל חשבון Home Assistant צריך לפתוח את HomeBill פעם אחת כדי להופיע ברשימת המשתמשים.</p></section>
+    <div id="workspace" hidden>
+      <div class="row between toolbar"><div class="row"><label>קבוצה<select id="group"></select></label><label>חודש<input id="month" type="month" required></label></div><div class="row"><span id="status" class="badge"></span><button type="button" id="settings-button" hidden>הגדרות קבוצה</button></div></div>
+      <p id="readonly" class="sub" hidden>צפייה בלבד — אינך חבר בקבוצה ואינך נכלל בחלוקת ההוצאות.</p>
+      <section id="settings" class="panel" hidden></section>
+      <div id="people" class="people" role="group" aria-label="הצגת טבלה לפי משתתף"></div>
+      <div id="stats" class="stats" aria-live="polite"></div>
+      <section class="panel"><div class="row between"><div><h2 id="table-title"></h2><p id="table-sub" class="sub"></p></div><button type="button" id="add" class="primary">＋ הוספת הוצאה</button></div>
+        <div class="table-wrap"><table><caption class="sr-only">הוצאות המשתתף בחודש הנבחר</caption><thead><tr><th scope="col">שם ההוצאה</th><th scope="col">תאריך</th><th scope="col">סכום כולל</th><th scope="col">חלק לכל משתתף</th></tr></thead><tbody id="rows"></tbody><tfoot id="table-total"></tfoot></table></div>
+      </section>
+      <div class="row between"><button type="button" id="settle-button">התחשבנות והחזרים</button><button type="button" id="close-button" hidden></button></div>
+      <section id="settlement" class="panel" hidden></section>
+    </div>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div class="row between"><h2 id="dialog-title"></h2><button type="button" id="dialog-close" aria-label="סגירת חלון">✕</button></div><div id="dialog-content"></div><p id="dialog-error" class="error" role="alert"></p></dialog>
+  <footer>HomeBill <span id="version"></span> · הנתונים נשמרים בשרת הביתי · החזרים הם תיעוד בלבד</footer>
+</body>
+</html>

@@ -1,0 +1,235 @@
+import concurrent.futures
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+import uuid
+from pathlib import Path
+
+from backend.store import Problem, Store, settlement, split
+from backend.server import Server
+
+A, B, C, D = (c * 32 for c in "abcd")
+
+
+class AccountingTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "homebill.db"
+        self.store = Store(self.path)
+        for person, name in [(A, "אחד"), (B, "שתיים"), (C, "שלוש"), (D, "ארבע")]:
+            self.store.login(person, name)
+        self.group = self.command("group.create", {"name": "הדירה", "members": [B, C], "private": True})["group_id"]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def detail(self, actor=A, group=None, month="2026-12"):
+        return self.store.detail(actor, group or self.group, month)
+
+    def body(self, action, data, actor=A, group=None):
+        body = {"request_id": str(uuid.uuid4()), "action": action, "data": data}
+        if action != "group.create":
+            body.update(group_id=group or self.group, revision=self.detail(actor, group)["group"]["revision"])
+        return body
+
+    def command(self, action, data, actor=A, group=None):
+        return self.store.command(actor, self.body(action, data, actor, group))
+
+    def expense(self, payer, cents, actor=A, month="2026-12", group=None):
+        return self.command("expense.add", {"month": month, "date": month + "-05", "amount": cents, "name": "קניות", "payer_id": payer}, actor, group)
+
+    def example(self):
+        for p, cents in [(A, 60000), (B, 24000), (C, 6000)]:
+            self.expense(p, cents)
+
+    def test_example_and_attribution(self):
+        self.expense(A, 60000, actor=B)
+        self.expense(B, 24000)
+        self.expense(C, 6000)
+        data = self.detail()
+        self.assertEqual(data["totals"]["total"], 90000)
+        self.assertEqual(data["totals"]["balances"], {A: 30000, B: -6000, C: -24000})
+        self.assertEqual(data["totals"]["transfers"], [{"from_id": B, "to_id": A, "amount": 6000}, {"from_id": C, "to_id": A, "amount": 24000}])
+        expense = next(e for e in data["expenses"] if e["payer_id"] == A)
+        self.assertEqual(expense["creator_id"], B)
+
+    def test_money_rounding_and_conservation(self):
+        for n in range(1, 11):
+            for cents in range(1, 16000, 97):
+                parts = split(cents, list(range(n)))
+                self.assertEqual(sum(parts.values()), cents)
+                self.assertLessEqual(max(parts.values()) - min(parts.values()), 1)
+        self.assertEqual(split(10000, [A, B, C]), {A: 3334, B: 3333, C: 3333})
+
+    def test_private_visibility_and_public_read_only(self):
+        self.assertEqual(self.store.bootstrap(D)["groups"], [])
+        with self.assertRaises(Problem) as ctx:
+            self.detail(D)
+        self.assertEqual(ctx.exception.status, 404)
+        self.command("group.update", {"name": "הדירה", "private": False})
+        self.assertEqual(len(self.store.bootstrap(D)["groups"]), 1)
+        body = {"request_id": str(uuid.uuid4()), "action": "expense.add", "group_id": self.group, "revision": self.detail(D)["group"]["revision"], "data": {}}
+        with self.assertRaises(Problem) as ctx:
+            self.store.command(D, body)
+        self.assertEqual(ctx.exception.status, 403)
+
+    def test_creator_is_admin_per_group(self):
+        other = self.command("group.create", {"name": "קבוצה שנייה", "members": [A]}, actor=B)["group_id"]
+        self.assertEqual(self.detail(group=other)["group"]["admin_id"], B)
+        self.assertFalse(self.detail(group=other)["group"]["is_admin"])
+        self.assertTrue(self.detail()["group"]["is_admin"])
+        with self.assertRaises(Problem):
+            self.command("member.remove", {"user_id": B}, actor=B, group=other)
+
+    def test_membership_changes_preserve_history(self):
+        self.example()
+        before = self.detail()["totals"]
+        self.command("member.remove", {"user_id": C})
+        self.assertEqual(self.detail()["totals"]["balances"], before["balances"])
+        self.assertIn(C, self.detail()["totals"]["people"])
+        self.expense(A, 10001)
+        newest = next(e for e in self.detail()["expenses"] if e["amount"] == 10001)
+        self.assertEqual(newest["members"], [A, B])
+        self.assertNotIn(C, newest["parts"])
+        with self.assertRaises(Problem):
+            self.detail(C)
+        self.command("member.add", {"user_id": C})
+        self.assertEqual(len(self.detail()["group"]["members"]), 3)
+
+    def test_edit_preserves_creator_and_split_snapshot(self):
+        record = self.expense(A, 10000, actor=B)["record_id"]
+        self.command("member.remove", {"user_id": C})
+        self.command("expense.update", {"id": record, "month": "2026-12", "date": "2026-12-06", "name": "תיקון", "amount": 11000, "payer_id": A})
+        expense = self.detail()["expenses"][0]
+        self.assertEqual(expense["creator_id"], B)
+        self.assertEqual(expense["editor_id"], A)
+        self.assertEqual(expense["members"], [A, B, C])
+        self.assertEqual(sum(expense["parts"].values()), 11000)
+        self.assertTrue(any(r["action"] == "expense.update" for r in self.store.audit(A, self.group)))
+
+    def test_month_close_permissions_lock_and_reopen(self):
+        with self.assertRaises(Problem):
+            self.command("month.close", {"month": "2026-12"}, actor=B)
+        record = self.expense(A, 500)["record_id"]
+        self.command("month.close", {"month": "2026-12"})
+        with self.assertRaises(Problem):
+            self.expense(B, 500)
+        with self.assertRaises(Problem):
+            self.command("expense.update", {"id": record, "month": "2026-12", "date": "2026-12-06", "name": "תיקון", "amount": 600, "payer_id": A})
+        self.assertFalse(self.detail(month="2026-11")["status"]["closed"])
+        self.command("month.reopen", {"month": "2026-12"})
+        self.expense(B, 500)
+
+    def test_late_partial_repayment_on_closed_month(self):
+        self.example()
+        self.command("month.close", {"month": "2026-12"})
+        self.command("payment.add", {"month": "2026-12", "date": "2027-01-05", "from_id": B, "to_id": A, "amount": 2000}, actor=B)
+        totals = self.detail()["totals"]
+        self.assertEqual(totals["total"], 90000)
+        self.assertEqual(totals["balances"][B], -4000)
+        self.assertEqual(self.detail(month="2027-01")["totals"]["total"], 0)
+        with self.assertRaises(Problem):
+            self.command("payment.add", {"month": "2026-12", "date": "2027-01-06", "from_id": B, "to_id": A, "amount": 5000})
+        self.command("month.reopen", {"month": "2026-12"})
+        self.assertEqual(len(self.detail()["payments"]), 1)
+
+    def test_duplicate_request_and_stale_revision(self):
+        body = self.body("expense.add", {"month": "2026-12", "date": "2026-12-04", "name": "חשבון", "amount": 500, "payer_id": A})
+        first = self.store.command(A, body)
+        self.assertEqual(self.store.command(A, body), first)
+        self.assertEqual(len(self.detail()["expenses"]), 1)
+        body["request_id"] = str(uuid.uuid4())
+        with self.assertRaises(Problem) as ctx:
+            self.store.command(A, body)
+        self.assertEqual(ctx.exception.status, 409)
+
+    def test_simultaneous_writes_do_not_lose_data(self):
+        body = self.body("expense.add", {"month": "2026-12", "date": "2026-12-04", "name": "חשבון", "amount": 500, "payer_id": A})
+        other = {**body, "request_id": str(uuid.uuid4())}
+        def write(payload):
+            try:
+                self.store.command(A, payload)
+                return 200
+            except Problem as error:
+                return error.status
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            outcomes = list(pool.map(write, [body, other]))
+        self.assertEqual(sorted(outcomes), [200, 409])
+        self.assertEqual(len(self.detail()["expenses"]), 1)
+
+    def test_persistence_and_group_isolation(self):
+        self.example()
+        other = self.command("group.create", {"name": "זוג", "members": [B]})["group_id"]
+        self.expense(B, 9999, group=other)
+        reopened = Store(self.path)
+        self.assertEqual(reopened.detail(A, self.group, "2026-12")["totals"]["total"], 90000)
+        self.assertEqual(self.detail(group=other)["totals"]["total"], 9999)
+
+    def test_validation_and_unknown_user(self):
+        for value in [0, -1, 1.2, True, "100", 100_000_001]:
+            with self.assertRaises(Problem):
+                self.expense(A, value)
+        with self.assertRaises(Problem):
+            self.command("expense.add", {"month": "2026-12", "date": "2026-11-01", "amount": 100, "name": "שגיאה", "payer_id": A})
+        with self.assertRaises(Problem):
+            self.command("expense.add", {"month": "2026-02", "date": "2026-02-30", "amount": 100, "name": "שגיאה", "payer_id": A})
+        with self.assertRaises(Problem):
+            self.store.login("", "אורח")
+        self.assertEqual(self.detail()["expenses"], [])
+
+    def test_private_guests_not_leaked_through_directory(self):
+        self.command("guest.add", {"name": "אורח פרטי"})
+        self.assertFalse(any(u["name"] == "אורח פרטי" for u in self.store.bootstrap(D)["users"]))
+        self.assertTrue(any(u["name"] == "אורח פרטי" for u in self.store.bootstrap(B)["users"]))
+
+
+class HTTPTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.tmp.name) / "test.db")
+        self.server = Server(("127.0.0.1", 0), self.store, trusted_proxy="127.0.0.1")
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+        self.tmp.cleanup()
+
+    def request(self, method, path, body=None, headers=None):
+        connection = http.client.HTTPConnection(*self.server.server_address, timeout=5)
+        connection.request(method, path, body, headers or {})
+        response = connection.getresponse()
+        status, data, headers = response.status, response.read(), dict(response.getheaders())
+        connection.close()
+        return status, data, headers
+
+    def test_ingress_identity_and_json_command(self):
+        self.assertEqual(self.request("GET", "/api/bootstrap")[0], 401)
+        headers = {"X-Remote-User-Id": A, "X-Remote-User-Name": "Lior"}
+        status, raw, response_headers = self.request("GET", "/api/bootstrap", headers=headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["user"]["id"], A)
+        self.assertEqual(response_headers["Cache-Control"], "no-store")
+        self.assertIn("frame-ancestors 'self'", response_headers["Content-Security-Policy"])
+        body = json.dumps({"request_id": str(uuid.uuid4()), "action": "group.create", "data": {"name": "HomeBill", "members": []}})
+        self.assertEqual(self.request("POST", "/api/command", body, headers)[0], 403)
+        headers.update({"Content-Type": "application/json", "X-HomeBill": "1"})
+        self.assertEqual(self.request("POST", "/api/command", body, headers)[0], 200)
+        status, html, _ = self.request("GET", "/", headers=headers)
+        self.assertEqual(status, 200)
+        self.assertIn(b'HomeBill', html)
+        self.assertIn(b'src="app.js"', html)
+        self.assertEqual(self.request("GET", "/../backend/store.py", headers=headers)[0], 404)
+
+    def test_forged_headers_from_untrusted_peer_rejected(self):
+        self.server.trusted_proxy = "172.30.32.2"
+        headers = {"X-Remote-User-Id": A, "X-Forwarded-For": "172.30.32.2"}
+        self.assertEqual(self.request("GET", "/api/bootstrap", headers=headers)[0], 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

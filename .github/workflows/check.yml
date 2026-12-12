@@ -1,0 +1,23 @@
+name: Check HomeBill
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install timezone data
+        run: python -m pip install -r homebill/requirements.txt
+      - name: Test accounting, permissions and HTTP
+        working-directory: homebill
+        run: python -m unittest discover -s tests -v
+      - name: Check frontend syntax
+        run: node --check homebill/static/app.js
+      - name: Build amd64 app image
+        run: docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.1.0 -t homebill-check ./homebill

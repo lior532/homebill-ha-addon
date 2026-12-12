@@ -1,0 +1,201 @@
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const money = cents => new Intl.NumberFormat('he-IL', {style:'currency',currency:'ILS'}).format(cents / 100);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let boot = null, detail = null, selected = null, settings = false, showSettlement = false, busy = false, pending = null, calendar = null;
+  let directory = new Map();
+  const name = id => directory.get(id)?.name || 'משתתף';
+  const currentMonth = () => $('month').value;
+  const today = () => {
+    const parts = new Intl.DateTimeFormat('en-CA',{timeZone:boot?.timezone || 'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+    const field = type => parts.find(p=>p.type===type).value;
+    return field('year')+'-'+field('month')+'-'+field('day');
+  };
+  const displayDate = date => date.split('-').reverse().join('.');
+  const balanceText = cents => cents > 0 ? 'לקבל '+money(cents) : cents < 0 ? 'להחזיר '+money(-cents) : 'מאוזן';
+  const canEdit = () => detail?.group.is_member && !detail.status.closed;
+  const notice = (message, error=false) => { $('notice').textContent=message; $('notice').className=error?'error':'sub'; };
+
+  async function api(path, options={}) {
+    const response = await fetch(path, {cache:'no-store',credentials:'same-origin',...options});
+    let body;
+    try { body=await response.json(); } catch { throw Object.assign(new Error('התקבלה תשובה לא תקינה מהשרת'), {status:response.ok?0:response.status}); }
+    if(!response.ok) throw Object.assign(new Error(body.error || 'הבקשה נכשלה'), {status:response.status});
+    return body;
+  }
+  async function load(groupId=detail?.group.id, targetMonth=currentMonth()) {
+    boot=await api('api/bootstrap');
+    directory=new Map(boot.users.map(u=>[u.id,u]));
+    $('identity').textContent='מחובר/ת: '+boot.user.name+(boot.development?' · פיתוח מקומי':'');
+    $('version').textContent=boot.version;
+    $('month').value=targetMonth || today().slice(0,7);
+    const available=boot.groups.find(g=>g.id===groupId) || boot.groups[0];
+    $('empty').hidden=!!available; $('workspace').hidden=!available;
+    $('group').innerHTML=boot.groups.map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join('');
+    if(!available){detail=null;return;}
+    $('group').value=available.id;
+    detail=await api('api/groups/'+available.id+'?month='+encodeURIComponent(currentMonth()));
+    for(const u of detail.users)directory.set(u.id,u);
+    if(!detail.totals.people.includes(selected)) selected=detail.group.members.includes(boot.user.id)?boot.user.id:detail.totals.people[0];
+    render();
+  }
+  async function refresh() {
+    if(busy)return;
+    await runLoading(async()=>{await load();notice('הנתונים עודכנו.');});
+  }
+  async function runLoading(fn) {
+    const controls=[...document.querySelectorAll('button,input,select')].map(el=>[el,el.disabled]);
+    busy=true; for(const [el] of controls)el.disabled=true;
+    try { await fn(); }
+    catch(error){notice(error.message || 'אין חיבור לשרת',true);}
+    finally { busy=false; for(const [el,disabled] of controls)if(el.isConnected)el.disabled=disabled; if(detail)applyPermissions(); }
+  }
+  function applyPermissions() {
+    $('add').disabled=!canEdit();
+    $('settings-button').hidden=!detail.group.is_admin;
+    $('close-button').hidden=!detail.group.is_admin;
+  }
+  async function execute(action, data, isNew=false) {
+    if(busy)return;
+    if(pending){$('dialog-error').textContent='קיימת פעולה שעדיין לא אושרה. יש לבצע ניסיון חוזר לפני פעולה נוספת.';return;}
+    const body={request_id:crypto.randomUUID(),action,data};
+    if(!isNew)Object.assign(body,{group_id:detail.group.id,revision:detail.group.revision});
+    pending=body;
+    await submitPending();
+  }
+  async function submitPending() {
+    if(busy||!pending)return;
+    const body=pending;
+    await runLoading(async()=>{
+      let result;
+      try {
+        result=await api('api/command',{method:'POST',headers:{'Content-Type':'application/json','X-HomeBill':'1'},body:JSON.stringify(body)});
+      }catch(error){
+        if(error.status && error.status<500){pending=null;$('retry-box').hidden=true;}
+        else $('retry-box').hidden=false;
+        $('dialog-error').textContent=error.message || 'אין חיבור לשרת. אפשר לנסות שוב בלי ליצור רישום כפול.';
+        if(error.status===409){$('dialog').close();await load();}
+        throw error;
+      }
+      pending=null;$('retry-box').hidden=true;$('dialog').close();calendar=null;
+      try { await load(result.group_id); notice('הפעולה נשמרה בהצלחה.'); }
+      catch { notice('הפעולה נשמרה, אך רענון הנתונים נכשל. לחצו על רענון לפני פעולה נוספת.',true); }
+    });
+  }
+  function render() {
+    const g=detail.group,t=detail.totals,b=t.balances[selected];
+    $('status').textContent=(detail.status.closed?'חודש סגור':'חודש פתוח')+' · '+(g.private?'קבוצה מוסתרת':'קבוצה גלויה');
+    $('readonly').hidden=g.is_member;
+    $('people').innerHTML=t.people.map(p=>'<button type="button" class="person" data-person="'+p+'" aria-pressed="'+(p===selected)+'">'+esc(name(p))+(p===g.admin_id?' · מנהל/ת':'')+(!g.members.includes(p)?' · היסטוריה':'')+'</button>').join('');
+    $('stats').innerHTML='<div class="stat"><span class="sub">סך הוצאות הקבוצה</span><div class="value">'+money(t.total)+'</div></div><div class="stat"><span class="sub">החלק החודשי של '+esc(name(selected))+'</span><div class="value">'+money(t.shares[selected])+'</div></div><div class="stat"><span class="sub">יתרה שנותרה · '+esc(name(selected))+'</span><div class="value '+(b>0?'good':b<0?'bad':'')+'">'+money(Math.abs(b))+'</div><span class="sub">'+(b>0?'לקבל':b<0?'להחזיר':'מאוזן')+'</span></div>';
+    $('table-title').textContent='ההוצאות של '+name(selected);
+    $('table-sub').textContent='שילם/ה החודש: '+money(t.paid[selected])+' · '+g.members.length+' משתתפים פעילים';
+    const rows=detail.expenses.filter(e=>e.payer_id===selected);
+    $('rows').innerHTML=rows.length?rows.map(e=>'<tr><td><button class="link" type="button" data-expense="'+e.id+'">'+esc(e.name)+'</button></td><td class="num">'+displayDate(e.date)+'</td><td class="num">'+money(e.amount)+'</td><td class="num">'+(e.amount%e.members.length?'כ־':'')+money(Math.round(e.amount/e.members.length))+'</td></tr>').join(''):'<tr><td colspan="4" class="empty">אין הוצאות למשתתף הזה בחודש הנבחר</td></tr>';
+    $('table-total').innerHTML='<tr><td colspan="2">סה״כ בטבלה</td><td class="num">'+money(t.paid[selected])+'</td><td class="num">'+money(rows.reduce((sum,e)=>sum+(e.parts[selected]||0),0))+'</td></tr><tr><td colspan="4" class="sub">סיכום החלקים הוא חלקו של המשתתף הנבחר בהוצאות המוצגות. היתרה מחושבת מכל הוצאות הקבוצה.</td></tr>';
+    $('close-button').textContent=detail.status.closed?'פתיחת חודש מחדש':'סגירת חודש';
+    $('settings-button').setAttribute('aria-expanded',String(settings&&g.is_admin));
+    renderSettings();renderSettlement();applyPermissions();
+  }
+  function renderSettings() {
+    $('settings').hidden=!settings||!detail.group.is_admin;
+    if($('settings').hidden)return;
+    const g=detail.group,available=boot.users.filter(u=>!g.members.includes(u.id));
+    $('settings').innerHTML='<div class="row between"><h2>הגדרות קבוצה</h2><button type="button" data-hide-settings="yes">סגירה</button></div><form id="group-settings" class="form"><label>שם הקבוצה<input name="name" required maxlength="60" value="'+esc(g.name)+'"></label><label class="check"><input type="checkbox" name="private" '+(g.private?'checked':'')+'> הסתר ממי שאינו חבר בקבוצה</label><div class="full"><button class="primary" type="submit">שמירת הגדרות</button></div></form><section class="section"><h3>ניהול משתתפים</h3><div>'+g.members.map(p=>'<div class="member-row"><span>'+esc(name(p))+(p===g.admin_id?' · מנהל/ת':'')+(directory.get(p)?.guest?' · ללא חשבון':'')+'</span><button type="button" data-remove="'+p+'" '+(p===g.admin_id?'disabled':'')+'>הסרה מהקבוצה</button></div>').join('')+'</div><p class="sub">הוספה והסרה משפיעות על הוצאות חדשות בלבד. הוצאות וחובות קיימים נשמרים.</p>'+(available.length?'<form id="member-add" class="row"><label>משתמש קיים<select name="user_id">'+available.map(u=>'<option value="'+u.id+'">'+esc(u.name)+(u.guest?' · ללא חשבון':'')+'</option>').join('')+'</select></label><button type="submit">הוספה לקבוצה</button></form>':'<p class="sub">אין משתמשים נוספים ברשימה. בעלי חשבון Home Assistant יופיעו אחרי שיפתחו את HomeBill פעם אחת; לאחר מכן לחצו על רענון.</p>')+'<form id="guest-add" class="row"><label>משתתף ללא חשבון<input name="name" required maxlength="60" placeholder="שם המשתתף"></label><button type="submit">יצירה והוספה</button></form><p class="sub">משתתף ללא חשבון נכלל בהתחשבנות, ללא אפשרות כניסה אישית. אין כאן יצירה או מחיקה של חשבונות Home Assistant.</p></section><div><button type="button" id="audit-button">היסטוריית שינויים</button></div>';
+  }
+  function renderSettlement() {
+    $('settlement').hidden=!showSettlement;
+    if(!showSettlement)return;
+    const t=detail.totals;
+    $('settlement').innerHTML='<h2>התחשבנות · '+esc(detail.group.name)+'</h2><p class="sub">'+(detail.status.closed?'ההוצאות נעולות. אפשר להמשיך לתעד החזרים.':'חישוב זמני: שינוי הוצאות ישנה את היתרות.')+'</p><div>'+t.people.map(p=>'<p>'+esc(name(p))+' · '+balanceText(t.balances[p])+'</p>').join('')+'</div><h3>העברות שנותרו</h3>'+(t.transfers.length?t.transfers.map((p,i)=>'<div class="transfer"><span>'+esc(name(p.from_id))+' צריך/ה להעביר ל'+esc(name(p.to_id))+' <strong class="num">'+money(p.amount)+'</strong></span>'+(detail.group.is_member?'<button type="button" data-payment="'+i+'">תיעוד החזר</button>':'')+'</div>').join(''):'<p class="good">כל היתרות מאוזנות</p>')+'<h3>החזרים שתועדו</h3>'+(detail.payments.length?detail.payments.map(p=>'<p class="sub">'+esc(name(p.from_id))+' אל '+esc(name(p.to_id))+' · '+money(p.amount)+' · '+displayDate(p.date)+' · תועד על ידי '+esc(name(p.creator_id))+'</p>').join(''):'<p class="sub">עדיין לא תועדו החזרים לחודש הזה</p>');
+  }
+  function modal(title, content) {
+    calendar=null;$('dialog-title').textContent=title;$('dialog-content').innerHTML=content;$('dialog-error').textContent='';
+    if(!$('dialog').open)$('dialog').showModal();
+  }
+  function dateField(value,disabled=false) {
+    return '<div class="date-field"><label for="chosen-date">תאריך<input id="chosen-date" name="date" type="date" value="'+value+'" required '+(disabled?'disabled':'')+'></label><button type="button" data-calendar="yes" '+(disabled?'disabled':'')+'>בחירת תאריך בלוח</button><span class="sub">היום: '+displayDate(today())+' · מודגש במסגרת בלוח</span><div id="calendar" class="calendar" hidden></div></div>';
+  }
+  function renderCalendar() {
+    if(!calendar)return;
+    const [year,month]=calendar.split('-').map(Number),first=new Date(Date.UTC(year,month-1,1)),count=new Date(Date.UTC(year,month,0)).getUTCDate();
+    const caption=new Intl.DateTimeFormat('he-IL',{month:'long',year:'numeric',timeZone:'UTC'}).format(first);
+    $('calendar').hidden=false;
+    $('calendar').innerHTML='<div class="row between"><button type="button" data-cal-step="-1" aria-label="חודש קודם">→</button><strong>'+caption+'</strong><button type="button" data-cal-step="1" aria-label="חודש הבא">←</button></div><div class="days">'+['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'].map(d=>'<span class="weekday">'+d+'</span>').join('')+Array.from({length:first.getUTCDay()},()=>'<span></span>').join('')+Array.from({length:count},(_,i)=>{const d=calendar+'-'+String(i+1).padStart(2,'0');return '<button class="day" type="button" data-day="'+d+'" aria-label="'+displayDate(d)+(d===today()?' · היום':'')+'" '+(d===today()?'aria-current="date"':'')+' aria-pressed="'+(d===$('chosen-date').value)+'">'+(i+1)+'</button>';}).join('')+'</div><div class="row between"><button type="button" class="link" data-today="yes">היום</button><button type="button" class="link" data-hide-calendar="yes">סגירה</button></div><p class="sub">מסגרת: היום · רקע: התאריך הנבחר</p>';
+  }
+  function expenseDialog(id) {
+    const e=detail.expenses.find(row=>row.id===id),write=canEdit();
+    const payers=[...new Set([...detail.group.members,...(e?[e.payer_id]:[])])];
+    const payer=e?.payer_id || (payers.includes(selected)?selected:boot.user.id);
+    const date=e?.date || (today().startsWith(currentMonth())?today():currentMonth()+'-01');
+    modal(e?'פרטי הוצאה':'הוספת הוצאה','<form id="expense-form" class="form" data-id="'+(e?.id||'')+'"><label>שם ההוצאה<input name="name" required maxlength="120" value="'+esc(e?.name||'')+'" '+(!write?'disabled':'')+'></label>'+dateField(date,!write)+'<label>סכום כולל בשקלים<input name="amount" type="number" min="0.01" max="1000000" step="0.01" value="'+(e?(e.amount/100).toFixed(2):'')+'" required '+(!write?'disabled':'')+'></label><label>מי שילם<select name="payer_id" '+(!write?'disabled':'')+'>'+payers.map(p=>'<option value="'+p+'" '+(p===payer?'selected':'')+'>'+esc(name(p))+'</option>').join('')+'</select></label><p class="sub full">'+(e?'הוזן על ידי '+esc(name(e.creator_id))+' · '+new Date(e.created_at).toLocaleString('he-IL',{timeZone:boot.timezone})+'<br>עודכן על ידי '+esc(name(e.editor_id))+' · '+new Date(e.updated_at).toLocaleString('he-IL',{timeZone:boot.timezone})+'<br>חלוקה שמורה: '+Object.entries(e.parts).map(([p,v])=>esc(name(p))+' '+money(v)).join(' · '):'חלוקה שווה בין '+detail.group.members.length+' משתתפים פעילים · נרשם על ידי '+esc(boot.user.name))+'</p>'+(write?'<div class="full"><button class="primary" type="submit">שמירת הוצאה</button></div>':'<p class="full">צפייה בלבד · '+(detail.status.closed?'החודש סגור':'אינך חבר בקבוצה')+'</p>')+'</form>');
+  }
+  function newGroup() {
+    if(!boot)return;
+    modal('פתיחת קבוצה חדשה','<form id="group-create" class="form"><label class="full">שם הקבוצה<input name="name" required maxlength="60" placeholder="למשל: הדירה"></label><fieldset class="full"><legend>משתתפים</legend>'+boot.users.map(u=>'<label><input type="checkbox" name="members" value="'+u.id+'" '+(u.id===boot.user.id?'checked disabled':'')+'>'+esc(u.name)+(u.id===boot.user.id?' · מנהל/ת':'')+'</label>').join('')+'</fieldset><label class="check full"><input type="checkbox" name="private" checked> הסתר ממי שאינו חבר בקבוצה</label><p class="sub full">יוצר הקבוצה מוגדר אוטומטית כמנהל. ניתן להוסיף משתתפים בהמשך מתוך הגדרות הקבוצה.</p><div class="full"><button class="primary" type="submit">יצירת קבוצה</button></div></form>');
+  }
+  function paymentDialog(index) {
+    const t=detail.totals.transfers[index];if(!t||!detail.group.is_member)return;
+    modal('תיעוד החזר','<form id="payment-form" class="form" data-from="'+t.from_id+'" data-to="'+t.to_id+'"><p class="full">'+esc(name(t.from_id))+' אל '+esc(name(t.to_id))+' · עבור '+currentMonth()+'</p><label>סכום שהועבר בשקלים<input name="amount" type="number" min="0.01" step="0.01" max="'+t.amount/100+'" value="'+(t.amount/100).toFixed(2)+'" required></label>'+dateField(today())+'<p class="sub full">יש לתעד רק אחרי שההעברה בוצעה בפועל. HomeBill אינה מעבירה כסף.</p><div class="full"><button type="submit" class="primary">אישור תיעוד ההחזר</button></div></form>');
+  }
+  function closeMonth() {
+    const t=detail.totals,closed=!!detail.status.closed;
+    modal(closed?'פתיחת חודש מחדש':'בדיקה לפני סגירת חודש','<form id="month-form" class="stack"><p>'+esc(detail.group.name)+' · '+currentMonth()+' · '+detail.expenses.length+' הוצאות · '+money(t.total)+'</p><div>'+t.people.map(p=>'<p>'+esc(name(p))+': חלק '+money(t.shares[p])+' · '+balanceText(t.balances[p])+'</p>').join('')+'</div><p class="sub">'+(closed?'עריכת ההוצאות תשנה את היתרות. החזרים שכבר תועדו יישמרו.':'סגירת החודש תנעל את ההוצאות. אפשר להמשיך לתעד החזרים; סגירה אינה אישור שהחובות שולמו.')+'</p><button class="primary" type="submit">'+(closed?'אישור פתיחה מחדש':'אישור סגירת חודש')+'</button></form>');
+  }
+  function cents(value) {
+    if(!/^\d+(\.\d{1,2})?$/.test(value))throw new Error('יש להזין סכום חיובי עם עד שתי ספרות אחרי הנקודה');
+    const [whole,fraction='']=value.split('.'),result=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+    if(!Number.isSafeInteger(result)||result<=0||result>100000000)throw new Error('סכום לא תקין');
+    return result;
+  }
+  $('refresh').addEventListener('click',refresh);
+  $('new-group').addEventListener('click',newGroup);
+  $('group').addEventListener('change',()=>{settings=false;selected=null;runLoading(()=>load($('group').value));});
+  $('month').addEventListener('change',()=>{if(/^\d{4}-\d{2}$/.test(currentMonth()))runLoading(()=>load());});
+  $('settings-button').addEventListener('click',()=>{if(detail.group.is_admin){settings=!settings;render();}});
+  $('add').addEventListener('click',()=>{if(canEdit())expenseDialog();});
+  $('settle-button').addEventListener('click',()=>{showSettlement=!showSettlement;renderSettlement();});
+  $('close-button').addEventListener('click',()=>{if(detail.group.is_admin)closeMonth();});
+  $('dialog-close').addEventListener('click',()=>{$('dialog').close();calendar=null;});
+  $('retry').addEventListener('click',submitPending);
+  document.addEventListener('click',async event=>{
+    const b=event.target.closest('button');if(!b||busy)return;
+    const d=b.dataset;
+    if(d.person){selected=d.person;render();}
+    if(d.expense)expenseDialog(d.expense);
+    if(d.hideSettings){settings=false;render();}
+    if(d.remove&&detail.group.is_admin)modal('הסרה מהקבוצה','<form id="member-remove" class="stack" data-user="'+d.remove+'"><p>להסיר את '+esc(name(d.remove))+' מהקבוצה?</p><p class="sub">ההוצאות והחובות הקיימים יישמרו. המשתתף לא ייכלל בהוצאות חדשות, ובקבוצה מוסתרת הגישה שלו תופסק.</p><button type="submit" class="primary">אישור הסרה מהקבוצה</button></form>');
+    if(d.payment!==undefined)paymentDialog(Number(d.payment));
+    if(d.calendar){calendar=$('chosen-date').value.slice(0,7)||today().slice(0,7);renderCalendar();}
+    if(d.calStep&&calendar){const [y,m]=calendar.split('-').map(Number);calendar=new Date(Date.UTC(y,m-1+Number(d.calStep),1)).toISOString().slice(0,7);renderCalendar();}
+    if(d.day&&calendar){$('chosen-date').value=d.day;renderCalendar();}
+    if(d.today&&calendar){calendar=today().slice(0,7);renderCalendar();}
+    if(d.hideCalendar){$('calendar').hidden=true;calendar=null;}
+    if(b.id==='audit-button')await runLoading(async()=>{
+      const rows=await api('api/groups/'+detail.group.id+'/audit');
+      const labels={'group.create':'פתיחת קבוצה','group.update':'עדכון הגדרות','member.add':'הוספת משתתף','member.remove':'הסרת משתתף','guest.add':'יצירת משתתף ללא חשבון','expense.add':'הוספת הוצאה','expense.update':'עריכת הוצאה','month.close':'סגירת חודש','month.reopen':'פתיחת חודש','payment.add':'תיעוד החזר'};
+      modal('היסטוריית שינויים','<div class="stack">'+rows.map(r=>{const info=JSON.parse(r.detail),after=info.after||info;return '<div class="audit-row"><p>'+esc(labels[r.action]||r.action)+' · '+esc(name(r.actor_id))+'</p><p class="sub">'+new Date(r.created_at).toLocaleString('he-IL',{timeZone:boot.timezone})+(after.name?' · '+esc(after.name):'')+(after.month?' · '+esc(after.month):'')+(after.amount?' · '+money(after.amount):'')+'</p></div>';}).join('')+'</div>');
+    });
+  });
+  document.addEventListener('submit',event=>{
+    event.preventDefault();if(busy)return;
+    const f=event.target,data=new FormData(f),id=f.id;
+    try {
+      if(id==='group-create')execute('group.create',{name:data.get('name'),private:data.has('private'),members:data.getAll('members')},true);
+      if(id==='group-settings')execute('group.update',{name:data.get('name'),private:data.has('private')});
+      if(id==='member-add')execute('member.add',{user_id:data.get('user_id')});
+      if(id==='guest-add')execute('guest.add',{name:data.get('name')});
+      if(id==='member-remove')execute('member.remove',{user_id:f.dataset.user});
+      if(id==='expense-form'){
+        if(!data.get('date').startsWith(currentMonth()+'-'))throw new Error('יש לבחור תאריך בחודש הנבחר');
+        const payload={name:data.get('name'),date:data.get('date'),month:currentMonth(),amount:cents(data.get('amount')),payer_id:data.get('payer_id')};
+        if(f.dataset.id)payload.id=f.dataset.id;
+        selected=payload.payer_id;execute(f.dataset.id?'expense.update':'expense.add',payload);
+      }
+      if(id==='payment-form')execute('payment.add',{month:currentMonth(),date:data.get('date'),amount:cents(data.get('amount')),from_id:f.dataset.from,to_id:f.dataset.to});
+      if(id==='month-form')execute(detail.status.closed?'month.reopen':'month.close',{month:currentMonth()});
+    }catch(error){$('dialog-error').textContent=error.message;notice(error.message,true);}
+  });
+  runLoading(async()=>{await load();notice('');});
+})();

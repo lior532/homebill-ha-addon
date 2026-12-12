@@ -1,0 +1,22 @@
+name: HomeBill
+version: "0.1.0"
+slug: homebill
+description: Shared household expenses, monthly settlements and private groups
+url: https://github.com/lior532/homebill-ha-addon
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: false
+ingress: true
+ingress_port: 8099
+ingress_entry: /
+panel_title: HomeBill
+panel_icon: mdi:home-currency-usd
+panel_admin: false
+backup: cold
+options:
+  timezone: Asia/Jerusalem
+schema:
+  timezone: str
