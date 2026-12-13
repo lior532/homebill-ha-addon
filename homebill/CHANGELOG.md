@@ -1,3 +1,7 @@
+# 0.3.1
+
+- Show the three monthly summary figures side by side on phones, with amounts below their labels.
+
 # 0.3.0
 
 - Delete expenses from open months with confirmation, server-side access checks, preserved audit history, and recalculated balances.
