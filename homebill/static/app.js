@@ -33,7 +33,7 @@
     const available=boot.groups.find(g=>g.id===groupId) || boot.groups[0];
     $('empty').hidden=!!available; $('workspace').hidden=!available;
     $('group').innerHTML=boot.groups.map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join('');
-    if(!available){detail=null;return;}
+    if(!available){detail=null;settings=false;$('settings-button').hidden=true;$('settings-button').setAttribute('aria-expanded','false');return;}
     $('group').value=available.id;
     detail=await api('api/groups/'+available.id+'?month='+encodeURIComponent(currentMonth()));
     for(const u of detail.users)directory.set(u.id,u);
@@ -85,7 +85,7 @@
   }
   function render() {
     const g=detail.group,t=detail.totals,b=t.balances[selected];
-    $('status').textContent=(detail.status.closed?'חודש סגור':'חודש פתוח')+' · '+(g.private?'קבוצה מוסתרת':'קבוצה גלויה');
+    $('status').textContent=detail.status.closed?'חודש סגור':'חודש פתוח';
     $('readonly').hidden=g.is_member;
     $('people').innerHTML=t.people.map(p=>'<button type="button" class="person" data-person="'+p+'" aria-pressed="'+(p===selected)+'">'+esc(name(p))+(p===g.admin_id?' · מנהל/ת':'')+(!g.members.includes(p)?' · היסטוריה':'')+'</button>').join('');
     $('stats').innerHTML='<div class="stat"><span class="sub">סך הוצאות הקבוצה</span><div class="value">'+money(t.total)+'</div></div><div class="stat"><span class="sub">החלק החודשי לתשלום</span><div class="value">'+money(t.shares[selected])+'</div></div><div class="stat"><span class="sub">יתרה זיכוי</span><div class="value '+(b>0?'good':b<0?'bad':'')+'">'+money(Math.abs(b))+'</div><span class="sub">'+(b>0?'לקבל':b<0?'להחזיר':'מאוזן')+'</span></div>';
@@ -187,7 +187,7 @@
   $('new-group').addEventListener('click',newGroup);
   $('group').addEventListener('change',()=>{settings=false;selected=null;runLoading(()=>load($('group').value));});
   $('month').addEventListener('change',()=>{if(/^\d{4}-\d{2}$/.test(currentMonth()))runLoading(()=>load());});
-  $('settings-button').addEventListener('click',()=>{if(detail.group.is_admin){settings=!settings;render();}});
+  $('settings-button').addEventListener('click',()=>{if(detail?.group.is_admin){settings=!settings;render();}});
   $('add').addEventListener('click',()=>{if(canEdit())expenseDialog();});
   $('settle-button').addEventListener('click',()=>{showSettlement=!showSettlement;renderSettlement();});
   $('close-button').addEventListener('click',()=>{if(detail.group.is_admin)closeMonth();});

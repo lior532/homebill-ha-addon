@@ -1,3 +1,8 @@
+# 0.5.2
+
+- Move group settings into the top action row, retaining admin-only visibility and the refresh button.
+- Move the existing rounded month status above the monthly overview, omit the group visibility label, and remove redundant participant instructions.
+
 # 0.5.1
 
 - Simplify expense rows: show description, centered date and total on one line; remove duplicate monthly paid and member count labels and per-member amounts from the table. Existing RTL direction and accounting remain unchanged.
