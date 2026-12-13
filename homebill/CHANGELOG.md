@@ -1,3 +1,7 @@
+# 0.4.0
+
+- Offer an optional beta design with a one-click return to the previous layout. The preference is stored per browser and does not modify household data.
+
 # 0.3.3
 
 - Combine the phone summary figures into one panel with dividers.
