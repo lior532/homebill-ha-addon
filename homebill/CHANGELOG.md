@@ -1,3 +1,7 @@
+# 0.5.1
+
+- Simplify expense rows: show description, centered date and total on one line; remove duplicate monthly paid and member count labels and per-member amounts from the table. Existing RTL direction and accounting remain unchanged.
+
 # 0.5.0
 
 - Attach a receipt photo to an expense; files are stored locally and removed automatically six calendar months after attachment.
