@@ -194,25 +194,6 @@ class Store:
             db.execute("INSERT INTO profiles VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET nickname=excluded.nickname,person_entity=excluded.person_entity,updated_at=excluded.updated_at", (verified_user_id,nickname,entity,now()))
         return {"id":verified_user_id,"name":nickname,"person_entity":entity}
 
-    def profile_save_person_without_login(self, actor, nickname, entity):
-        nickname = text(nickname, "כינוי", 60)
-        if not isinstance(entity,str) or not re.fullmatch(r"person\.[a-z0-9_]+",entity):
-            raise Problem("יש לבחור ישות Person תקינה")
-        with self.connect(write=True) as db:
-            if not db.execute("SELECT 1 FROM users WHERE id=? AND guest=0",(actor,)).fetchone():
-                raise Problem("נדרשת כניסה",401)
-            profile=db.execute("SELECT p.user_id,u.guest,u.created_by FROM profiles p JOIN users u ON u.id=p.user_id WHERE p.person_entity=?",(entity,)).fetchone()
-            if profile:
-                if not profile["guest"] or profile["created_by"] != actor:
-                    raise Problem("הישות כבר משויכת לפרופיל אחר",409)
-                person=profile["user_id"]
-                db.execute("UPDATE profiles SET nickname=?,updated_at=? WHERE user_id=?",(nickname,now(),person))
-            else:
-                person="guest-"+uid()
-                db.execute("INSERT INTO users(id,name,guest,created_by,created_at) VALUES(?,?,1,?,?)",(person,nickname,actor,now()))
-                db.execute("INSERT INTO profiles VALUES(?,?,?,?)",(person,nickname,entity,now()))
-        return {"id":person,"name":nickname,"person_entity":entity,"guest":True}
-
     def guest_create(self, actor, nickname, request_id):
         nickname = text(nickname, "כינוי", 60)
         try:
@@ -272,7 +253,7 @@ class Store:
                     r[0] in visible_ids for r in db.execute("SELECT group_id FROM members WHERE user_id=?", (u["id"],))
                 ):
                     users.append({"id": u["id"], "name": u["name"], "guest": bool(u["guest"])})
-            return {"user": dict(user), "groups": groups, "users": users, "version": "0.2.1"}
+            return {"user": dict(user), "groups": groups, "users": users, "version": "0.2.2"}
 
     def records(self, db, group_id, target_month):
         expenses = []

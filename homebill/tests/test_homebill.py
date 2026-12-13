@@ -214,19 +214,6 @@ class AccountingTests(unittest.TestCase):
         with self.assertRaises(Problem):
             self.store.login(guest["id"],"אורח")
 
-    def test_person_without_login_keeps_identity_and_no_access(self):
-        profile=self.store.profile_save_person_without_login(A,"חן","person.chen")
-        same=self.store.profile_save_person_without_login(A,"חן","person.chen")
-        self.assertEqual(profile["id"],same["id"])
-        self.command("member.add",{"user_id":profile["id"]})
-        self.expense(A,900)
-        self.assertIn(profile["id"],self.detail()["expenses"][0]["parts"])
-        with self.assertRaises(Problem):
-            self.store.login(profile["id"],"חן")
-        with self.assertRaises(Problem):
-            self.store.profile_save_person_without_login(B,"חיקוי","person.chen")
-        with self.assertRaises(Problem):
-            self.store.profile_save(A,"חן","person.chen",B)
 
 
 class HTTPTests(unittest.TestCase):
@@ -288,9 +275,7 @@ class HTTPTests(unittest.TestCase):
             self.assertEqual(json.loads(raw)["id"],B)
             self.assertEqual(self.store.bootstrap(B)["user"]["name"],"חבר")
             payload=json.dumps({"kind":"person","nickname":"אורח","person_entity":"person.no_login"})
-            status,raw,_=self.request("POST","/api/profile",payload,headers)
-            self.assertEqual(status,200)
-            self.assertTrue(json.loads(raw)["guest"])
+            self.assertEqual(self.request("POST","/api/profile",payload,headers)[0],400)
 
 
 if __name__ == "__main__":

@@ -1,3 +1,9 @@
+# 0.2.2
+
+- Person profiles require a linked Home Assistant login; guest profiles remain available separately.
+- Existing stored records and historical expenses are preserved.
+- Profile settings retain separate Person and guest tabs.
+
 # 0.2.1
 
 - Profile settings have separate Person and guest tabs, with keyboard navigation.

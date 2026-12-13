@@ -137,7 +137,7 @@ class Handler(BaseHTTPRequestHandler):
                         if len(matches)!=1:
                             raise Problem("ישות Person לא נמצאה",404)
                         if not matches[0]["user_id"]:
-                            return self.send(200, store.profile_save_person_without_login(actor,body.get("nickname"),entity))
+                            raise Problem("לישות Person הזו לא מקושר חשבון Home Assistant")
                         return self.send(200, store.profile_save(actor,body.get("nickname"),entity,matches[0]["user_id"]))
                     raise Problem("סוג פרופיל לא תקין")
                 return self.send(200, store.command(actor, body))
