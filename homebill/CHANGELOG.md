@@ -1,3 +1,7 @@
+# 0.3.2
+
+- Keep the three header action buttons on one row on phones.
+
 # 0.3.1
 
 - Show the three monthly summary figures side by side on phones, with amounts below their labels.

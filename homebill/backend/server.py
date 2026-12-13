@@ -54,7 +54,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "HomeBill/0.3.1"
+    server_version = "HomeBill/0.3.2"
     sys_version = ""
 
     def setup(self):
@@ -174,7 +174,7 @@ def main():
         server = Server((host, int(os.getenv("HOMEBILL_PORT", "8099"))), store, development_user=development, timezone=zone)
     except ZoneInfoNotFoundError:
         raise SystemExit("Invalid timezone in HomeBill options") from None
-    LOG.info("HomeBill 0.3.1 listening on %s:%d; timezone=%s", host, server.server_port, zone)
+    LOG.info("HomeBill 0.3.2 listening on %s:%d; timezone=%s", host, server.server_port, zone)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
