@@ -26,8 +26,10 @@
       <section class="panel expense-panel"><div class="row between expense-heading"><div><h2 id="table-title"></h2></div><button type="button" id="add" class="primary">＋ הוספת הוצאה</button></div>
         <div class="table-wrap"><table><caption class="sr-only">הוצאות המשתתף בחודש הנבחר</caption><thead><tr><th scope="col">שם ההוצאה</th><th scope="col">תאריך</th><th scope="col">סכום כולל</th></tr></thead><tbody id="rows"></tbody><tfoot id="table-total"></tfoot></table></div>
       </section>
-      <div class="row between settlement-actions"><button type="button" id="settle-button">התחשבנות והחזרים</button><button type="button" id="close-button" hidden></button></div>
-      <section id="settlement" class="panel" hidden></section>
+      <section id="settlement" class="panel settlement-card" aria-labelledby="settle-button">
+        <button type="button" id="settle-button" aria-controls="settlement-body" aria-expanded="false"><span>התחשבנות והחזרים</span><span class="settlement-chevron" aria-hidden="true"></span></button>
+        <div id="settlement-body" hidden><div id="settlement-content"></div><button type="button" id="close-button" hidden></button></div>
+      </section>
     </div>
   </main>
   <dialog id="dialog" aria-labelledby="dialog-title"><div class="row between"><h2 id="dialog-title"></h2><button type="button" id="dialog-close" aria-label="סגירת חלון">✕</button></div><div id="dialog-content"></div><p id="dialog-error" class="error" role="alert"></p></dialog>

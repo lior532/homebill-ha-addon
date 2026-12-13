@@ -1,3 +1,8 @@
+# 0.5.3
+
+- Combine settlements and repayments into a single expandable card with a down chevron when open and an up chevron when closed.
+- Move the administrator-only close/reopen month action to the bottom of the expanded card.
+
 # 0.5.2
 
 - Move group settings into the top action row, retaining admin-only visibility and the refresh button.
