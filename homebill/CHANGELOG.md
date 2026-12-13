@@ -1,3 +1,7 @@
+# 0.2.3
+
+- Align the guest profile form and use a turquoise save button with consistent wording.
+
 # 0.2.2
 
 - Person profiles require a linked Home Assistant login; guest profiles remain available separately.

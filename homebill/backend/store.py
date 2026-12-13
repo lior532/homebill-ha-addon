@@ -253,7 +253,7 @@ class Store:
                     r[0] in visible_ids for r in db.execute("SELECT group_id FROM members WHERE user_id=?", (u["id"],))
                 ):
                     users.append({"id": u["id"], "name": u["name"], "guest": bool(u["guest"])})
-            return {"user": dict(user), "groups": groups, "users": users, "version": "0.2.2"}
+            return {"user": dict(user), "groups": groups, "users": users, "version": "0.2.3"}
 
     def records(self, db, group_id, target_month):
         expenses = []
