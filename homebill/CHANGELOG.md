@@ -1,3 +1,7 @@
+# 0.4.2
+
+- Improve mobile layout, expense list and forms while retaining the established HomeBill colors.
+
 # 0.4.1
 
 - Restore the pre-beta interface and remove the beta design option. Household data remains unchanged.

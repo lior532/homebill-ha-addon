@@ -88,7 +88,7 @@
     $('status').textContent=(detail.status.closed?'חודש סגור':'חודש פתוח')+' · '+(g.private?'קבוצה מוסתרת':'קבוצה גלויה');
     $('readonly').hidden=g.is_member;
     $('people').innerHTML=t.people.map(p=>'<button type="button" class="person" data-person="'+p+'" aria-pressed="'+(p===selected)+'">'+esc(name(p))+(p===g.admin_id?' · מנהל/ת':'')+(!g.members.includes(p)?' · היסטוריה':'')+'</button>').join('');
-    $('stats').innerHTML='<div class="stat"><span class="sub">סך הוצאות הקבוצה</span><div class="value">'+money(t.total)+'</div></div><div class="stat"><span class="sub">החלק החודשי של '+esc(name(selected))+'</span><div class="value">'+money(t.shares[selected])+'</div></div><div class="stat"><span class="sub">יתרה שנותרה · '+esc(name(selected))+'</span><div class="value '+(b>0?'good':b<0?'bad':'')+'">'+money(Math.abs(b))+'</div><span class="sub">'+(b>0?'לקבל':b<0?'להחזיר':'מאוזן')+'</span></div>';
+    $('stats').innerHTML='<div class="stat"><span class="sub">סך הוצאות הקבוצה</span><div class="value">'+money(t.total)+'</div></div><div class="stat"><span class="sub">החלק החודשי לתשלום</span><div class="value">'+money(t.shares[selected])+'</div></div><div class="stat"><span class="sub">יתרה זיכוי</span><div class="value '+(b>0?'good':b<0?'bad':'')+'">'+money(Math.abs(b))+'</div><span class="sub">'+(b>0?'לקבל':b<0?'להחזיר':'מאוזן')+'</span></div>';
     $('table-title').textContent='ההוצאות של '+name(selected);
     $('table-sub').textContent='שילם/ה החודש: '+money(t.paid[selected])+' · '+g.members.length+' משתתפים פעילים';
     const rows=detail.expenses.filter(e=>e.payer_id===selected);
