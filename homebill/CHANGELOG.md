@@ -1,3 +1,9 @@
+# 0.3.0
+
+- Delete expenses from open months with confirmation, server-side access checks, preserved audit history, and recalculated balances.
+- Improve phone layouts and show expenses as readable mobile rows.
+- Use one date picker with current-day highlighting.
+
 # 0.2.3
 
 - Align the guest profile form and use a turquoise save button with consistent wording.

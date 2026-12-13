@@ -132,6 +132,9 @@ CREATE TABLE IF NOT EXISTS requests (
 CREATE TABLE IF NOT EXISTS profiles (
  user_id TEXT PRIMARY KEY REFERENCES users(id), nickname TEXT NOT NULL,
  person_entity TEXT UNIQUE, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS deleted_expenses (
+ expense_id TEXT PRIMARY KEY REFERENCES expenses(id), actor_id TEXT NOT NULL REFERENCES users(id),
+ deleted_at TEXT NOT NULL);
 """
 
 
@@ -253,11 +256,11 @@ class Store:
                     r[0] in visible_ids for r in db.execute("SELECT group_id FROM members WHERE user_id=?", (u["id"],))
                 ):
                     users.append({"id": u["id"], "name": u["name"], "guest": bool(u["guest"])})
-            return {"user": dict(user), "groups": groups, "users": users, "version": "0.2.3"}
+            return {"user": dict(user), "groups": groups, "users": users, "version": "0.3.0"}
 
     def records(self, db, group_id, target_month):
         expenses = []
-        for row in db.execute("SELECT * FROM expenses WHERE group_id=? AND month=? ORDER BY date DESC,created_at DESC,id", (group_id, target_month)):
+        for row in db.execute("SELECT e.* FROM expenses e WHERE e.group_id=? AND e.month=? AND NOT EXISTS (SELECT 1 FROM deleted_expenses d WHERE d.expense_id=e.id) ORDER BY e.date DESC,e.created_at DESC,e.id", (group_id, target_month)):
             e = dict(row)
             e["members"] = json.loads(e.pop("members_json"))
             e["parts"] = json.loads(e.pop("parts_json"))
@@ -302,7 +305,7 @@ class Store:
         if not isinstance(data, dict):
             raise Problem("נתוני פעולה לא תקינים")
         roles = {"group.update": "admin", "member.add": "admin", "member.remove": "admin",
-                 "guest.add": "admin", "expense.add": "member", "expense.update": "member",
+                 "guest.add": "admin", "expense.add": "member", "expense.update": "member", "expense.delete": "member",
                  "month.close": "admin", "month.reopen": "admin", "payment.add": "member"}
         if action not in roles and action != "group.create":
             raise Problem("פעולה לא מוכרת")
@@ -376,7 +379,7 @@ class Store:
                 current = self.active(db, group_id)
                 existing = None
                 if action == "expense.update":
-                    existing = db.execute("SELECT * FROM expenses WHERE id=? AND group_id=?", (data.get("id"), group_id)).fetchone()
+                    existing = db.execute("SELECT e.* FROM expenses e WHERE e.id=? AND e.group_id=? AND NOT EXISTS (SELECT 1 FROM deleted_expenses d WHERE d.expense_id=e.id)", (data.get("id"), group_id)).fetchone()
                     if not existing:
                         raise Problem("ההוצאה לא נמצאה", 404)
                     if existing["month"] != target_month:
@@ -394,6 +397,14 @@ class Store:
                     record_id = uid()
                     db.execute("INSERT INTO expenses VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (record_id, group_id, target_month, name, date_value, cents, payer, json.dumps(members), json.dumps(parts), actor, actor, stamp, stamp))
                 detail = {"before": dict(existing) if existing else None, "after": {"name": name, "date": date_value, "amount": cents, "payer_id": payer, "parts": parts}}
+            elif action == "expense.delete":
+                existing=db.execute("SELECT e.* FROM expenses e WHERE e.id=? AND e.group_id=? AND NOT EXISTS (SELECT 1 FROM deleted_expenses d WHERE d.expense_id=e.id)",(data.get("id"),group_id)).fetchone()
+                if not existing:
+                    raise Problem("ההוצאה לא נמצאה או שכבר נמחקה",404)
+                self.assert_open(db,group_id,existing["month"])
+                record_id=existing["id"]
+                db.execute("INSERT INTO deleted_expenses VALUES(?,?,?)",(record_id,actor,now()))
+                detail={"before":dict(existing),"month":existing["month"]}
             elif action in ("month.close", "month.reopen"):
                 target_month = month(data.get("month"))
                 closed = action == "month.close"

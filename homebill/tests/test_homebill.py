@@ -56,6 +56,48 @@ class AccountingTests(unittest.TestCase):
         expense = next(e for e in data["expenses"] if e["payer_id"] == A)
         self.assertEqual(expense["creator_id"], B)
 
+    def test_delete_expense_updates_balances_and_retains_audit(self):
+        self.example()
+        before=self.detail()
+        expense=next(e for e in before["expenses"] if e["payer_id"]==A)
+        body=self.body("expense.delete",{"id":expense["id"]},actor=B)
+        result=self.store.command(B,body)
+        self.assertEqual(self.store.command(B,body),result)
+        after=self.detail()
+        self.assertEqual(after["totals"]["total"],30000)
+        self.assertEqual(len(after["expenses"]),2)
+        self.assertEqual(after["totals"]["balances"],{A:-10000,B:14000,C:-4000})
+        audit=next(a for a in self.store.audit(A,self.group) if a["action"]=="expense.delete")
+        self.assertEqual(audit["actor_id"],B)
+        self.assertEqual(json.loads(audit["detail"])["before"]["amount"],60000)
+        with self.assertRaises(Problem):
+            self.command("expense.update",{"id":expense["id"],"month":"2026-12","date":"2026-12-05","amount":1,"name":"x","payer_id":A})
+        self.assertEqual(self.store.detail(A,self.group,"2026-12")["totals"]["total"],30000)
+
+    def test_delete_closed_or_other_group_rejected(self):
+        record=self.expense(A,1000)["record_id"]
+        self.command("group.update",{"name":"הדירה","private":False})
+        with self.assertRaises(Problem) as ctx:
+            self.command("expense.delete",{"id":record},actor=D)
+        self.assertEqual(ctx.exception.status,403)
+        other=self.command("group.create",{"name":"אחרת","members":[B]})["group_id"]
+        with self.assertRaises(Problem):
+            self.command("expense.delete",{"id":record},group=other)
+        self.command("month.close",{"month":"2026-12"})
+        with self.assertRaises(Problem) as ctx:
+            self.command("expense.delete",{"id":record})
+        self.assertEqual(ctx.exception.status,409)
+        self.assertEqual(len(self.detail()["expenses"]),1)
+
+    def test_delete_keeps_previous_payments(self):
+        self.example()
+        self.command("payment.add",{"month":"2026-12","date":"2026-12-09","from_id":B,"to_id":A,"amount":2000})
+        expense=next(e for e in self.detail()["expenses"] if e["payer_id"]==A)
+        self.command("expense.delete",{"id":expense["id"]})
+        detail=self.detail()
+        self.assertEqual(len(detail["payments"]),1)
+        self.assertEqual(sum(detail["totals"]["balances"].values()),0)
+
     def test_money_rounding_and_conservation(self):
         for n in range(1, 11):
             for cents in range(1, 16000, 97):
