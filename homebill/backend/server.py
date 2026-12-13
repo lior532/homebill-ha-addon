@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import sqlite3
+import threading
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -54,7 +55,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "HomeBill/0.4.2"
+    server_version = "HomeBill/0.5.0"
     sys_version = ""
 
     def setup(self):
@@ -103,6 +104,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, data)
             if method == "GET" and path == "/api/profile/persons":
                 return self.send(200, [{"entity_id":p["entity_id"],"name":p["name"],"linked":bool(p["user_id"]),"own":p["user_id"]==actor} for p in own_persons(actor)])
+            if method == "GET" and path.startswith("/api/receipts/"):
+                parts = path.strip("/").split("/")
+                if len(parts) == 3:
+                    image, mime = store.receipt(actor, parts[2])
+                    return self.send(200, image, mime)
             if method == "GET" and path.startswith("/api/groups/"):
                 parts = path.strip("/").split("/")
                 if len(parts) == 4 and parts[3] == "audit":
@@ -119,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
                     size = int(self.headers.get("Content-Length", "0"))
                 except ValueError:
                     raise Problem("גודל בקשה לא תקין") from None
-                if not 0 < size <= 65536:
+                if not 0 < size <= 7_100_000:
                     raise Problem("בקשה ריקה או גדולה מדי", 413)
                 try:
                     body = json.loads(self.rfile.read(size))
@@ -174,12 +180,24 @@ def main():
         server = Server((host, int(os.getenv("HOMEBILL_PORT", "8099"))), store, development_user=development, timezone=zone)
     except ZoneInfoNotFoundError:
         raise SystemExit("Invalid timezone in HomeBill options") from None
-    LOG.info("HomeBill 0.4.2 listening on %s:%d; timezone=%s", host, server.server_port, zone)
+    LOG.info("HomeBill 0.5.0 listening on %s:%d; timezone=%s", host, server.server_port, zone)
+    stop_cleanup = threading.Event()
+    def cleanup_loop():
+        while not stop_cleanup.is_set():
+            try:
+                store.cleanup_receipts()
+            except Exception:
+                LOG.exception("Receipt cleanup failed; will retry")
+            stop_cleanup.wait(3600)
+    cleaner = threading.Thread(target=cleanup_loop, name="receipt-cleanup", daemon=True)
+    cleaner.start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        stop_cleanup.set()
+        cleaner.join(timeout=5)
         server.server_close()
 
 

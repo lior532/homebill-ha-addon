@@ -129,7 +129,19 @@
     const payers=[...new Set([...detail.group.members,...(e?[e.payer_id]:[])])];
     const payer=e?.payer_id || (payers.includes(selected)?selected:boot.user.id);
     const date=e?.date || (today().startsWith(currentMonth())?today():currentMonth()+'-01');
-    modal(e?'פרטי הוצאה':'הוספת הוצאה','<form id="expense-form" class="form" data-id="'+(e?.id||'')+'"><label>שם ההוצאה<input name="name" required maxlength="120" value="'+esc(e?.name||'')+'" '+(!write?'disabled':'')+'></label>'+dateField(date,!write)+'<label>סכום כולל בשקלים<input name="amount" type="number" inputmode="decimal" min="0.01" max="1000000" step="0.01" value="'+(e?(e.amount/100).toFixed(2):'')+'" required '+(!write?'disabled':'')+'></label><label>מי שילם<select name="payer_id" '+(!write?'disabled':'')+'>'+payers.map(p=>'<option value="'+p+'" '+(p===payer?'selected':'')+'>'+esc(name(p))+'</option>').join('')+'</select></label><p class="sub full">'+(e?'הוזן על ידי '+esc(name(e.creator_id))+' · '+new Date(e.created_at).toLocaleString('he-IL',{timeZone:boot.timezone})+'<br>עודכן על ידי '+esc(name(e.editor_id))+' · '+new Date(e.updated_at).toLocaleString('he-IL',{timeZone:boot.timezone})+'<br>חלוקה שמורה: '+Object.entries(e.parts).map(([p,v])=>esc(name(p))+' '+money(v)).join(' · '):'חלוקה שווה בין '+detail.group.members.length+' משתתפים פעילים · נרשם על ידי '+esc(boot.user.name))+'</p>'+(write?'<div class="full row between"><button class="primary" type="submit">שמירת הוצאה</button>'+(e?'<button class="delete-button" type="button" data-delete-expense="'+e.id+'">מחיקת הוצאה</button>':'')+'</div>':'<p class="full">צפייה בלבד · '+(detail.status.closed?'החודש סגור':'אינך חבר בקבוצה')+'</p>')+'</form>');
+    modal(e?'פרטי הוצאה':'הוספת הוצאה','<form id="expense-form" class="form" data-id="'+(e?.id||'')+'"><label>שם ההוצאה<input name="name" required maxlength="120" value="'+esc(e?.name||'')+'" '+(!write?'disabled':'')+'></label>'+dateField(date,!write)+'<label>סכום כולל בשקלים<input name="amount" type="number" inputmode="decimal" min="0.01" max="1000000" step="0.01" value="'+(e?(e.amount/100).toFixed(2):'')+'" required '+(!write?'disabled':'')+'></label><label>מי שילם<select name="payer_id" '+(!write?'disabled':'')+'>'+payers.map(p=>'<option value="'+p+'" '+(p===payer?'selected':'')+'>'+esc(name(p))+'</option>').join('')+'</select></label>'+receiptFields(e,write)+'<p class="sub full">'+(e?'הוזן על ידי '+esc(name(e.creator_id))+' · '+new Date(e.created_at).toLocaleString('he-IL',{timeZone:boot.timezone})+'<br>עודכן על ידי '+esc(name(e.editor_id))+' · '+new Date(e.updated_at).toLocaleString('he-IL',{timeZone:boot.timezone})+'<br>חלוקה שמורה: '+Object.entries(e.parts).map(([p,v])=>esc(name(p))+' '+money(v)).join(' · '):'חלוקה שווה בין '+detail.group.members.length+' משתתפים פעילים · נרשם על ידי '+esc(boot.user.name))+'</p>'+(write?'<div class="full row between"><button class="primary" type="submit">שמירת הוצאה</button>'+(e?'<button class="delete-button" type="button" data-delete-expense="'+e.id+'">מחיקת הוצאה</button>':'')+'</div>':'<p class="full">צפייה בלבד · '+(detail.status.closed?'החודש סגור':'אינך חבר בקבוצה')+'</p>')+'</form>');
+  }
+  function receiptFields(expense,write) {
+    const attached=expense?.receipt;
+    const view=attached?'<a class="receipt-preview" href="api/receipts/'+encodeURIComponent(expense.id)+'" target="_blank" rel="noopener noreferrer"><img src="api/receipts/'+encodeURIComponent(expense.id)+'" alt="תמונת החשבונית המצורפת"><span>פתיחת החשבונית</span></a>':'';
+    const input=write?'<label class="full">צילום חשבונית <span class="sub">אפשר לצלם או לבחור תמונה (JPG, PNG או WebP, עד 5MB)</span><input type="file" name="receipt" accept="image/jpeg,image/png,image/webp"></label>':'';
+    const expiry=attached?'<p class="sub">מועד מחיקה מתוכנן: '+esc(new Date(attached.expires_at).toLocaleDateString('he-IL',{timeZone:boot.timezone}))+'</p>':'';
+    const remove=attached&&write?'<label class="check full"><input type="checkbox" name="remove_receipt"> הסרת החשבונית</label>':'';
+    return '<div class="receipt-section full">'+view+expiry+input+remove+'<p class="sub">תמונות חשבוניות נמחקות אוטומטית לאחר שישה חודשים ממועד הצירוף. פרטי ההוצאה נשמרים.</p></div>';
+  }
+  function readReceipt(file) {
+    if(file.size>5*1024*1024)throw new Error('תמונת החשבונית גדולה מדי. הגודל המרבי הוא 5MB');
+    return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('לא ניתן לקרוא את התמונה'));reader.readAsDataURL(file);});
   }
   function newGroup() {
     if(!boot)return;
@@ -219,7 +231,7 @@
     event.preventDefault();const current=event.target.dataset.profileTab;
     selectProfileTab(event.key==='Home'?'person':event.key==='End'?'guest':current==='person'?'guest':'person',true);
   });
-  document.addEventListener('submit',event=>{
+  document.addEventListener('submit',async event=>{
     event.preventDefault();if(busy)return;
     const f=event.target,data=new FormData(f),id=f.id;
     try {
@@ -235,6 +247,12 @@
         if(!data.get('date').startsWith(currentMonth()+'-'))throw new Error('יש לבחור תאריך בחודש הנבחר');
         const payload={name:data.get('name'),date:data.get('date'),month:currentMonth(),amount:cents(data.get('amount')),payer_id:data.get('payer_id')};
         if(f.dataset.id)payload.id=f.dataset.id;
+        const file=data.get('receipt');
+        if(file && file.size){
+          if(data.has('remove_receipt'))throw new Error('יש לבחור תמונה חדשה או להסיר את החשבונית, לא את שניהם');
+          busy=true;
+          try { payload.receipt=await readReceipt(file); } finally { busy=false; }
+        } else if(data.has('remove_receipt'))payload.remove_receipt=true;
         selected=payload.payer_id;execute(f.dataset.id?'expense.update':'expense.add',payload);
       }
       if(id==='payment-form')execute('payment.add',{month:currentMonth(),date:data.get('date'),amount:cents(data.get('amount')),from_id:f.dataset.from,to_id:f.dataset.to});

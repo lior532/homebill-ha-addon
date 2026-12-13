@@ -1,3 +1,8 @@
+# 0.5.0
+
+- Attach a receipt photo to an expense; files are stored locally and removed automatically six calendar months after attachment.
+- Keep the expense and its accounting history after the image expires.
+
 # 0.4.2
 
 - Improve mobile layout, expense list and forms while retaining the established HomeBill colors.

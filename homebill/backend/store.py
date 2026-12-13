@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import hashlib
+import base64
+import binascii
+import calendar
 import json
 import re
 import sqlite3
@@ -19,6 +22,13 @@ class Problem(Exception):
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def six_months_later(value):
+    month_index = value.year * 12 + value.month - 1 + 6
+    year, month_zero = divmod(month_index, 12)
+    return value.replace(year=year, month=month_zero + 1,
+                         day=min(value.day, calendar.monthrange(year, month_zero + 1)[1]))
 
 
 def uid():
@@ -135,6 +145,9 @@ CREATE TABLE IF NOT EXISTS profiles (
 CREATE TABLE IF NOT EXISTS deleted_expenses (
  expense_id TEXT PRIMARY KEY REFERENCES expenses(id), actor_id TEXT NOT NULL REFERENCES users(id),
  deleted_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS receipts (
+ expense_id TEXT PRIMARY KEY REFERENCES expenses(id), file_id TEXT NOT NULL UNIQUE,
+ mime TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
 """
 
 
@@ -142,6 +155,8 @@ class Store:
     def __init__(self, path):
         self.path = str(path)
         Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.receipts_dir = Path(path).parent / "receipts"
+        self.receipts_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self.connect() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version not in (0, 1):
@@ -256,7 +271,7 @@ class Store:
                     r[0] in visible_ids for r in db.execute("SELECT group_id FROM members WHERE user_id=?", (u["id"],))
                 ):
                     users.append({"id": u["id"], "name": u["name"], "guest": bool(u["guest"])})
-            return {"user": dict(user), "groups": groups, "users": users, "version": "0.4.2"}
+            return {"user": dict(user), "groups": groups, "users": users, "version": "0.5.0"}
 
     def records(self, db, group_id, target_month):
         expenses = []
@@ -264,10 +279,70 @@ class Store:
             e = dict(row)
             e["members"] = json.loads(e.pop("members_json"))
             e["parts"] = json.loads(e.pop("parts_json"))
+            receipt = db.execute("SELECT created_at,expires_at FROM receipts WHERE expense_id=? AND expires_at>?", (e["id"], now())).fetchone()
+            e["receipt"] = dict(receipt) if receipt else None
             expenses.append(e)
         payments = [dict(row) for row in db.execute(
             "SELECT * FROM payments WHERE group_id=? AND month=? ORDER BY created_at,id", (group_id, target_month))]
         return expenses, payments
+
+    def receipt(self, actor, expense_id):
+        with self.connect() as db:
+            row = db.execute("SELECT r.*,e.group_id FROM receipts r JOIN expenses e ON e.id=r.expense_id WHERE e.id=? AND r.expires_at>? AND NOT EXISTS (SELECT 1 FROM deleted_expenses d WHERE d.expense_id=e.id)", (expense_id, now())).fetchone()
+            if not row:
+                raise Problem("החשבונית לא נמצאה", 404)
+            self.authorize(db, actor, row["group_id"])
+            path = self.receipts_dir / row["file_id"]
+            try:
+                return path.read_bytes(), row["mime"]
+            except FileNotFoundError:
+                raise Problem("החשבונית לא נמצאה", 404) from None
+
+    def cleanup_receipts(self):
+        """Delete expired photos, and recover orphaned files left by interrupted writes."""
+        cutoff = now()
+        with self.connect(write=True) as db:
+            rows = db.execute("SELECT r.expense_id,r.file_id FROM receipts r WHERE r.expires_at<=? OR EXISTS (SELECT 1 FROM deleted_expenses d WHERE d.expense_id=r.expense_id)", (cutoff,)).fetchall()
+            for row in rows:
+                try:
+                    (self.receipts_dir / row["file_id"]).unlink(missing_ok=True)
+                except OSError:
+                    continue
+                db.execute("DELETE FROM receipts WHERE expense_id=?", (row["expense_id"],))
+            referenced = {row[0] for row in db.execute("SELECT file_id FROM receipts")}
+            stale = datetime.now(timezone.utc).timestamp() - 3600
+            for path in self.receipts_dir.iterdir():
+                if re.fullmatch(r"[a-f0-9]{32}", path.name) and path.name not in referenced:
+                    try:
+                        if path.is_file() and path.stat().st_mtime < stale:
+                            path.unlink(missing_ok=True)
+                    except OSError:
+                        continue
+
+    def save_receipt(self, db, expense_id, value):
+        if not isinstance(value, str) or len(value) > 7_000_000:
+            raise Problem("תמונת החשבונית גדולה מדי. הגודל המרבי הוא 5MB", 413)
+        try:
+            data = base64.b64decode(value, validate=True)
+        except (binascii.Error, ValueError):
+            raise Problem("תמונת החשבונית אינה תקינה") from None
+        if not data or len(data) > 5 * 1024 * 1024:
+            raise Problem("תמונת החשבונית גדולה מדי. הגודל המרבי הוא 5MB", 413)
+        if data.startswith(b"\xff\xd8\xff"):
+            mime = "image/jpeg"
+        elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+            mime = "image/png"
+        elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            mime = "image/webp"
+        else:
+            raise Problem("ניתן לצרף תמונת JPG, PNG או WebP בלבד")
+        created = datetime.now(timezone.utc).replace(microsecond=0)
+        expiration = six_months_later(created)
+        file_id = uid()
+        path = self.receipts_dir / file_id
+        with path.open("xb") as file:
+            file.write(data)
+        db.execute("INSERT INTO receipts VALUES(?,?,?,?,?) ON CONFLICT(expense_id) DO UPDATE SET file_id=excluded.file_id,mime=excluded.mime,created_at=excluded.created_at,expires_at=excluded.expires_at", (expense_id, file_id, mime, created.isoformat(timespec="seconds"), expiration.isoformat(timespec="seconds")))
 
     def detail(self, actor, group_id, target_month):
         month(target_month)
@@ -396,6 +471,10 @@ class Store:
                 else:
                     record_id = uid()
                     db.execute("INSERT INTO expenses VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (record_id, group_id, target_month, name, date_value, cents, payer, json.dumps(members), json.dumps(parts), actor, actor, stamp, stamp))
+                if data.get("receipt") is not None:
+                    self.save_receipt(db, record_id, data["receipt"])
+                elif data.get("remove_receipt") is True:
+                    db.execute("DELETE FROM receipts WHERE expense_id=?", (record_id,))
                 detail = {"before": dict(existing) if existing else None, "after": {"name": name, "date": date_value, "amount": cents, "payer_id": payer, "parts": parts}}
             elif action == "expense.delete":
                 existing=db.execute("SELECT e.* FROM expenses e WHERE e.id=? AND e.group_id=? AND NOT EXISTS (SELECT 1 FROM deleted_expenses d WHERE d.expense_id=e.id)",(data.get("id"),group_id)).fetchone()

@@ -1,14 +1,16 @@
 import concurrent.futures
+import base64
 import http.client
 import json
 import tempfile
 import threading
 import unittest
 import uuid
+from datetime import datetime, timezone
 from unittest.mock import patch
 from pathlib import Path
 
-from backend.store import Problem, Store, settlement, split
+from backend.store import Problem, Store, settlement, split, six_months_later
 from backend.server import Server
 
 A, B, C, D = (c * 32 for c in "abcd")
@@ -97,6 +99,56 @@ class AccountingTests(unittest.TestCase):
         detail=self.detail()
         self.assertEqual(len(detail["payments"]),1)
         self.assertEqual(sum(detail["totals"]["balances"].values()),0)
+
+    def test_receipt_expiry_is_six_calendar_months(self):
+        start = datetime(2026, 8, 31, 12, 30, tzinfo=timezone.utc)
+        self.assertEqual(six_months_later(start), datetime(2027, 2, 28, 12, 30, tzinfo=timezone.utc))
+        self.assertEqual(six_months_later(datetime(2027, 9, 15, tzinfo=timezone.utc)), datetime(2028, 3, 15, tzinfo=timezone.utc))
+
+    def test_receipt_access_and_expiration_keep_expense(self):
+        picture = b"\x89PNG\r\n\x1a\nexample receipt"
+        body = {"month":"2026-12", "date":"2026-12-05", "amount":1000, "name":"קניות", "payer_id":A, "receipt":base64.b64encode(picture).decode()}
+        expense_id = self.command("expense.add", body)["record_id"]
+        self.assertIsNotNone(self.detail()["expenses"][0]["receipt"])
+        self.assertEqual(self.store.receipt(B, expense_id), (picture, "image/png"))
+        with self.assertRaises(Problem) as denied:
+            self.store.receipt(D, expense_id)
+        self.assertEqual(denied.exception.status, 404)
+        with self.store.connect(write=True) as db:
+            file_id = db.execute("SELECT file_id FROM receipts WHERE expense_id=?", (expense_id,)).fetchone()[0]
+            db.execute("UPDATE receipts SET expires_at='2000-01-01T00:00:00+00:00' WHERE expense_id=?", (expense_id,))
+        self.store.cleanup_receipts()
+        self.assertFalse((self.store.receipts_dir / file_id).exists())
+        self.assertEqual(len(self.detail()["expenses"]), 1)
+        self.assertIsNone(self.detail()["expenses"][0]["receipt"])
+        self.assertEqual(self.detail()["totals"]["total"], 1000)
+
+    def test_receipt_rejects_non_image_and_requires_open_month(self):
+        body = {"month":"2026-12", "date":"2026-12-05", "amount":1000, "name":"קניות", "payer_id":A, "receipt":base64.b64encode(b"not an image").decode()}
+        with self.assertRaises(Problem):
+            self.command("expense.add", body)
+        self.assertEqual(self.detail()["expenses"], [])
+        body.pop("receipt")
+        expense_id = self.command("expense.add", body)["record_id"]
+        self.command("month.close", {"month":"2026-12"})
+        body.update(id=expense_id, receipt=base64.b64encode(b"\xff\xd8\xfftest").decode())
+        with self.assertRaises(Problem):
+            self.command("expense.update", body)
+        self.assertIsNone(self.detail()["expenses"][0]["receipt"])
+
+    def test_receipt_retry_is_idempotent_and_size_is_limited(self):
+        picture = b"\xff\xd8\xfftest receipt"
+        data = {"month":"2026-12", "date":"2026-12-05", "amount":1000, "name":"קניות", "payer_id":A, "receipt":base64.b64encode(picture).decode()}
+        body = self.body("expense.add", data)
+        first = self.store.command(A, body)
+        self.assertEqual(self.store.command(A, body), first)
+        self.assertEqual(len(list(self.store.receipts_dir.iterdir())), 1)
+        self.assertEqual(len(self.detail()["expenses"]), 1)
+        data["receipt"] = base64.b64encode(b"\xff\xd8\xff" + b"x" * (5 * 1024 * 1024)).decode()
+        with self.assertRaises(Problem) as rejected:
+            self.command("expense.add", data)
+        self.assertEqual(rejected.exception.status, 413)
+        self.assertEqual(len(self.detail()["expenses"]), 1)
 
     def test_money_rounding_and_conservation(self):
         for n in range(1, 11):
@@ -318,6 +370,22 @@ class HTTPTests(unittest.TestCase):
             self.assertEqual(self.store.bootstrap(B)["user"]["name"],"חבר")
             payload=json.dumps({"kind":"person","nickname":"אורח","person_entity":"person.no_login"})
             self.assertEqual(self.request("POST","/api/profile",payload,headers)[0],400)
+
+    def test_receipt_http_is_private_and_not_cached(self):
+        self.store.login(A, "Owner")
+        self.store.login(B, "Other")
+        group = self.store.command(A, {"request_id":str(uuid.uuid4()), "action":"group.create", "data":{"name":"private", "members":[]}})["group_id"]
+        revision = self.store.detail(A, group, "2026-12")["group"]["revision"]
+        photo = b"\x89PNG\r\n\x1a\nreceipt"
+        expense = self.store.command(A, {"request_id":str(uuid.uuid4()), "action":"expense.add", "group_id":group, "revision":revision, "data":{"month":"2026-12", "date":"2026-12-05", "amount":100, "name":"test", "payer_id":A, "receipt":base64.b64encode(photo).decode()}})["record_id"]
+        owner = {"X-Remote-User-Id":A, "X-Remote-User-Name":"Owner"}
+        other = {"X-Remote-User-Id":B, "X-Remote-User-Name":"Other"}
+        status, data, headers = self.request("GET", "/api/receipts/"+expense, headers=owner)
+        self.assertEqual((status, data), (200, photo))
+        self.assertEqual(headers["Content-Type"], "image/png")
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(self.request("GET", "/api/receipts/"+expense, headers=other)[0], 404)
+        self.assertEqual(self.request("GET", "/api/receipts/"+expense)[0], 401)
 
 
 if __name__ == "__main__":
