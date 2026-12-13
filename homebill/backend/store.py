@@ -129,6 +129,9 @@ CREATE TABLE IF NOT EXISTS audit (
 CREATE TABLE IF NOT EXISTS requests (
  actor_id TEXT NOT NULL, request_id TEXT NOT NULL, payload_hash TEXT NOT NULL,
  result_json TEXT NOT NULL, PRIMARY KEY(actor_id,request_id));
+CREATE TABLE IF NOT EXISTS profiles (
+ user_id TEXT PRIMARY KEY REFERENCES users(id), nickname TEXT NOT NULL,
+ person_entity TEXT UNIQUE, updated_at TEXT NOT NULL);
 """
 
 
@@ -171,6 +174,47 @@ class Store:
                        "ON CONFLICT(id) DO UPDATE SET name=excluded.name", (user_id, name, now()))
         return user_id
 
+    def profile_save(self, actor, nickname, entity, verified_user_id):
+        """Attach only the signed-in account to a server-verified HA person."""
+        nickname = text(nickname, "כינוי", 60)
+        if not isinstance(entity, str) or not re.fullmatch(r"person\.[a-z0-9_]+", entity):
+            raise Problem("יש לבחור ישות Person תקינה")
+        if not isinstance(verified_user_id,str) or not re.fullmatch(r"[a-f0-9]{32}",verified_user_id):
+            raise Problem("לישות Person לא משויך חשבון Home Assistant")
+        with self.connect(write=True) as db:
+            if not db.execute("SELECT 1 FROM users WHERE id=? AND guest=0", (actor,)).fetchone():
+                raise Problem("נדרשת כניסה", 401)
+            existing=db.execute("SELECT person_entity FROM profiles WHERE user_id=?",(verified_user_id,)).fetchone()
+            if existing and verified_user_id != actor:
+                raise Problem("כבר קיים פרופיל לחשבון הזה; רק בעל החשבון יכול לשנות אותו",403)
+            conflict = db.execute("SELECT user_id FROM profiles WHERE person_entity=? AND user_id<>?", (entity, verified_user_id)).fetchone()
+            if conflict:
+                raise Problem("ישות זו כבר משויכת לפרופיל אחר", 409)
+            db.execute("INSERT OR IGNORE INTO users(id,name,created_at) VALUES(?,?,?)",(verified_user_id,nickname,now()))
+            db.execute("INSERT INTO profiles VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET nickname=excluded.nickname,person_entity=excluded.person_entity,updated_at=excluded.updated_at", (verified_user_id,nickname,entity,now()))
+        return {"id":verified_user_id,"name":nickname,"person_entity":entity}
+
+    def guest_create(self, actor, nickname, request_id):
+        nickname = text(nickname, "כינוי", 60)
+        try:
+            uuid.UUID(request_id)
+        except (ValueError, TypeError, AttributeError):
+            raise Problem("חסר מזהה פעולה תקין") from None
+        payload_hash = hashlib.sha256(json.dumps({"kind":"profile_guest", "nickname":nickname},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+        with self.connect(write=True) as db:
+            if not db.execute("SELECT 1 FROM users WHERE id=? AND guest=0", (actor,)).fetchone():
+                raise Problem("נדרשת כניסה", 401)
+            cached=db.execute("SELECT payload_hash,result_json FROM requests WHERE actor_id=? AND request_id=?",(actor,request_id)).fetchone()
+            if cached:
+                if cached["payload_hash"] != payload_hash:
+                    raise Problem("מזהה הפעולה כבר שימש לבקשה שונה",409)
+                return json.loads(cached["result_json"])
+            person = "guest-" + uid()
+            db.execute("INSERT INTO users(id,name,guest,created_by,created_at) VALUES(?,?,1,?,?)", (person,nickname,actor,now()))
+            result={"id":person,"name":nickname,"guest":True}
+            db.execute("INSERT INTO requests VALUES(?,?,?,?)",(actor,request_id,payload_hash,json.dumps(result)))
+        return result
+
     def active(self, db, group_id):
         return [r[0] for r in db.execute("SELECT user_id FROM members WHERE group_id=? AND active=1 "
                                         "ORDER BY position,user_id", (group_id,))]
@@ -196,7 +240,7 @@ class Store:
 
     def bootstrap(self, actor):
         with self.connect() as db:
-            user = db.execute("SELECT id,name FROM users WHERE id=?", (actor,)).fetchone()
+            user = db.execute("SELECT u.id,COALESCE(p.nickname,u.name) AS name,p.person_entity FROM users u LEFT JOIN profiles p ON p.user_id=u.id WHERE u.id=?", (actor,)).fetchone()
             if user is None:
                 raise Problem("נדרשת כניסה", 401)
             groups = [self.group_info(db, actor, g) for g in db.execute(
@@ -204,12 +248,12 @@ class Store:
                 "WHERE m.group_id=g.id AND m.user_id=? AND m.active=1) ORDER BY created_at,id", (actor,))]
             visible_ids = {g["id"] for g in groups}
             users = []
-            for u in db.execute("SELECT id,name,guest,created_by FROM users ORDER BY created_at,id"):
+            for u in db.execute("SELECT u.id,COALESCE(p.nickname,u.name) AS name,u.guest,u.created_by FROM users u LEFT JOIN profiles p ON p.user_id=u.id ORDER BY u.created_at,u.id"):
                 if not u["guest"] or u["created_by"] == actor or any(
                     r[0] in visible_ids for r in db.execute("SELECT group_id FROM members WHERE user_id=?", (u["id"],))
                 ):
                     users.append({"id": u["id"], "name": u["name"], "guest": bool(u["guest"])})
-            return {"user": dict(user), "groups": groups, "users": users, "version": "0.1.0"}
+            return {"user": dict(user), "groups": groups, "users": users, "version": "0.2.0"}
 
     def records(self, db, group_id, target_month):
         expenses = []
@@ -230,7 +274,7 @@ class Store:
             status = db.execute("SELECT * FROM months WHERE group_id=? AND month=?", (group_id, target_month)).fetchone()
             totals = settlement(expenses, payments, self.active(db, group_id))
             people = totals["people"]
-            users = [dict(db.execute("SELECT id,name,guest FROM users WHERE id=?", (p,)).fetchone()) for p in people]
+            users = [dict(db.execute("SELECT u.id,COALESCE(p.nickname,u.name) AS name,u.guest FROM users u LEFT JOIN profiles p ON p.user_id=u.id WHERE u.id=?", (person,)).fetchone()) for person in people]
             return {"group": self.group_info(db, actor, group), "month": target_month,
                     "status": dict(status) if status else {"closed": False},
                     "expenses": expenses, "payments": payments, "totals": totals, "users": users}

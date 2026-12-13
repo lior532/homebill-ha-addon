@@ -1,5 +1,5 @@
 name: HomeBill
-version: "0.1.0"
+version: "0.2.0"
 slug: homebill
 description: Shared household expenses, monthly settlements and private groups
 url: https://github.com/lior532/homebill-ha-addon
@@ -10,6 +10,7 @@ startup: application
 boot: auto
 init: false
 ingress: true
+homeassistant_api: true
 ingress_port: 8099
 ingress_entry: /
 panel_title: HomeBill

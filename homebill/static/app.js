@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const money = cents => new Intl.NumberFormat('he-IL', {style:'currency',currency:'ILS'}).format(cents / 100);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let boot = null, detail = null, selected = null, settings = false, showSettlement = false, busy = false, pending = null, calendar = null;
+  let boot = null, detail = null, selected = null, settings = false, showSettlement = false, busy = false, pending = null, profilePending = null, calendar = null;
   let directory = new Map();
   const name = id => directory.get(id)?.name || 'משתתף';
   const currentMonth = () => $('month').value;
@@ -135,6 +135,28 @@
     if(!boot)return;
     modal('פתיחת קבוצה חדשה','<form id="group-create" class="form"><label class="full">שם הקבוצה<input name="name" required maxlength="60" placeholder="למשל: הדירה"></label><fieldset class="full"><legend>משתתפים</legend>'+boot.users.map(u=>'<label><input type="checkbox" name="members" value="'+u.id+'" '+(u.id===boot.user.id?'checked disabled':'')+'>'+esc(u.name)+(u.id===boot.user.id?' · מנהל/ת':'')+'</label>').join('')+'</fieldset><label class="check full"><input type="checkbox" name="private" checked> הסתר ממי שאינו חבר בקבוצה</label><p class="sub full">יוצר הקבוצה מוגדר אוטומטית כמנהל. ניתן להוסיף משתתפים בהמשך מתוך הגדרות הקבוצה.</p><div class="full"><button class="primary" type="submit">יצירת קבוצה</button></div></form>');
   }
+  async function profileSettings() {
+    await runLoading(async()=>{
+      let persons=[], error='';
+      try { persons=await api('api/profile/persons'); } catch(e) { error=e.message; }
+      const options=persons.map(p=>'<option value="'+esc(p.entity_id)+'" '+(!p.linked?'disabled':'')+' '+(p.entity_id===boot.user.person_entity?'selected':'')+'>'+esc(p.name)+' ('+esc(p.entity_id)+')'+(!p.linked?' · ללא חשבון':'')+(p.own?' · אני':'')+'</option>').join('');
+      modal('הגדרות פרופילים','<div class="stack"><h3>פרופיל Person</h3><p class="sub">בחרו ישות Person המקושרת לחשבון Home Assistant. בעל החשבון יזוהה אוטומטית בכניסה. שינוי פרופיל קיים זמין לבעל החשבון.</p>'+(error?'<p class="error">'+esc(error)+'</p>':!persons.some(p=>p.linked)?'<p class="sub">לא נמצאה ישות Person המקושרת לחשבון. יש לקשר חשבון בהגדרות אנשים ב־Home Assistant.</p>':'<form id="profile-person" class="form"><label>כינוי<input name="nickname" required maxlength="60"></label><label>ישות Person<select name="person_entity" required>'+options+'</select></label><div class="full"><button class="primary" type="submit">שמירת פרופיל</button></div></form>')+'<section class="section"><h3>פרופיל אורח</h3><p class="sub">אורח משתתף בחלוקת ההוצאות ללא חשבון או גישה ל־Home Assistant. מוסיפים אותו לקבוצה בנפרד.</p><form id="profile-guest" class="row"><label>כינוי<input name="nickname" required maxlength="60"></label><button type="submit">יצירת פרופיל אורח</button></form></section></div>');
+    });
+  }
+  async function saveProfile(body) {
+    if(busy)return;
+    if(profilePending && JSON.stringify({...body,request_id:profilePending.request_id})!==JSON.stringify(profilePending)){
+      $('dialog-error').textContent='הבקשה הקודמת לא אושרה. יש לנסות שוב עם אותם פרטים כדי למנוע כפילות.';return;
+    }
+    profilePending ||= {...body,request_id:crypto.randomUUID()};
+    await runLoading(async()=>{
+      try { await api('api/profile',{method:'POST',headers:{'Content-Type':'application/json','X-HomeBill':'1'},body:JSON.stringify(profilePending)}); }
+      catch(e){if(e.status && e.status<500)profilePending=null;$('dialog-error').textContent=e.message;throw e;}
+      profilePending=null;$('dialog').close();
+      try { await load();notice('הפרופיל נשמר. אפשר להוסיף אותו לקבוצה מתוך הגדרות הקבוצה.'); }
+      catch {notice('הפרופיל נשמר, אך רענון הנתונים נכשל. יש ללחוץ על רענון.',true);}
+    });
+  }
   function paymentDialog(index) {
     const t=detail.totals.transfers[index];if(!t||!detail.group.is_member)return;
     modal('תיעוד החזר','<form id="payment-form" class="form" data-from="'+t.from_id+'" data-to="'+t.to_id+'"><p class="full">'+esc(name(t.from_id))+' אל '+esc(name(t.to_id))+' · עבור '+currentMonth()+'</p><label>סכום שהועבר בשקלים<input name="amount" type="number" min="0.01" step="0.01" max="'+t.amount/100+'" value="'+(t.amount/100).toFixed(2)+'" required></label>'+dateField(today())+'<p class="sub full">יש לתעד רק אחרי שההעברה בוצעה בפועל. HomeBill אינה מעבירה כסף.</p><div class="full"><button type="submit" class="primary">אישור תיעוד ההחזר</button></div></form>');
@@ -150,6 +172,7 @@
     return result;
   }
   $('refresh').addEventListener('click',refresh);
+  $('profiles').addEventListener('click',profileSettings);
   $('new-group').addEventListener('click',newGroup);
   $('group').addEventListener('change',()=>{settings=false;selected=null;runLoading(()=>load($('group').value));});
   $('month').addEventListener('change',()=>{if(/^\d{4}-\d{2}$/.test(currentMonth()))runLoading(()=>load());});
@@ -183,6 +206,8 @@
     const f=event.target,data=new FormData(f),id=f.id;
     try {
       if(id==='group-create')execute('group.create',{name:data.get('name'),private:data.has('private'),members:data.getAll('members')},true);
+      if(id==='profile-person')saveProfile({kind:'person',nickname:data.get('nickname'),person_entity:data.get('person_entity')});
+      if(id==='profile-guest')saveProfile({kind:'guest',nickname:data.get('nickname')});
       if(id==='group-settings')execute('group.update',{name:data.get('name'),private:data.has('private')});
       if(id==='member-add')execute('member.add',{user_id:data.get('user_id')});
       if(id==='guest-add')execute('guest.add',{name:data.get('name')});

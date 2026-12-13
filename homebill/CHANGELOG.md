@@ -1,3 +1,10 @@
+# 0.2.0
+
+- Profile settings allow creating nicknames linked to Home Assistant Person entities with linked accounts, and standalone guest profiles.
+- The linked account is resolved by the server through Home Assistant, not supplied by the browser. Existing expenses and account IDs remain unchanged.
+- The add-on now requires Home Assistant Core API access to list Person entities; this API grants the app administrator-level access.
+- Existing profiles may be changed only by their linked account. Guests have no login and join groups separately.
+
 # 0.1.0
 
 - First HomeBill app for Home Assistant OS.

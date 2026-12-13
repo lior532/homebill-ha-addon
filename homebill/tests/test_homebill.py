@@ -5,6 +5,7 @@ import tempfile
 import threading
 import unittest
 import uuid
+from unittest.mock import patch
 from pathlib import Path
 
 from backend.store import Problem, Store, settlement, split
@@ -184,6 +185,35 @@ class AccountingTests(unittest.TestCase):
         self.assertFalse(any(u["name"] == "אורח פרטי" for u in self.store.bootstrap(D)["users"]))
         self.assertTrue(any(u["name"] == "אורח פרטי" for u in self.store.bootstrap(B)["users"]))
 
+    def test_profile_nickname_survives_login_and_preserves_group_history(self):
+        self.example()
+        original = self.detail()["totals"]
+        self.store.profile_save(A, "כינוי", "person.first", A)
+        self.store.login(A, "שם חשבון משתנה")
+        self.assertEqual(self.store.bootstrap(A)["user"]["name"], "כינוי")
+        self.assertEqual(self.detail()["totals"], original)
+        self.assertTrue(any(u["id"] == A and u["name"] == "כינוי" for u in self.detail()["users"]))
+
+    def test_profile_prevents_impersonation_and_duplicate_mapping(self):
+        self.store.profile_save(A, "כינוי", "person.first", A)
+        with self.assertRaises(Problem):
+            self.store.profile_save(B, "מתחזה", "person.first", A)
+        with self.assertRaises(Problem):
+            self.store.profile_save(B, "כינוי שני", "person.first", B)
+        with self.assertRaises(Problem):
+            self.store.profile_save(B, "כינוי", "sensor.test", B)
+
+    def test_standalone_guest_has_no_login_and_can_join_group(self):
+        request_id=str(uuid.uuid4())
+        guest=self.store.guest_create(A, "אורח", request_id)
+        self.assertEqual(guest,self.store.guest_create(A,"אורח",request_id))
+        self.assertFalse(any(u["id"] == guest["id"] for u in self.store.bootstrap(D)["users"]))
+        self.command("member.add", {"user_id":guest["id"]})
+        self.expense(A,10000)
+        self.assertIn(guest["id"],self.detail()["expenses"][0]["parts"])
+        with self.assertRaises(Problem):
+            self.store.login(guest["id"],"אורח")
+
 
 class HTTPTests(unittest.TestCase):
     def setUp(self):
@@ -229,6 +259,22 @@ class HTTPTests(unittest.TestCase):
         self.server.trusted_proxy = "172.30.32.2"
         headers = {"X-Remote-User-Id": A, "X-Forwarded-For": "172.30.32.2"}
         self.assertEqual(self.request("GET", "/api/bootstrap", headers=headers)[0], 403)
+
+    def test_profile_endpoint_resolves_person_on_server(self):
+        headers = {"X-Remote-User-Id": A, "X-Remote-User-Name":"Admin", "Content-Type":"application/json", "X-HomeBill":"1"}
+        self.request("GET","/api/bootstrap",headers=headers)
+        persons=[{"entity_id":"person.friend","name":"Friend","user_id":B}, {"entity_id":"person.no_login","name":"No login","user_id":None}]
+        with patch("backend.server.own_persons",return_value=persons):
+            status, raw, _ = self.request("GET","/api/profile/persons",headers=headers)
+            self.assertEqual(status,200)
+            self.assertNotIn(B,raw.decode())
+            payload=json.dumps({"kind":"person","nickname":"חבר","person_entity":"person.friend","user_id":A})
+            status,raw,_=self.request("POST","/api/profile",payload,headers)
+            self.assertEqual(status,200)
+            self.assertEqual(json.loads(raw)["id"],B)
+            self.assertEqual(self.store.bootstrap(B)["user"]["name"],"חבר")
+            payload=json.dumps({"kind":"person","nickname":"אורח","person_entity":"person.no_login"})
+            self.assertEqual(self.request("POST","/api/profile",payload,headers)[0],400)
 
 
 if __name__ == "__main__":

@@ -9,12 +9,29 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
+from urllib.error import URLError
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .store import Problem, Store
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 LOG = logging.getLogger("homebill")
+
+
+def own_persons(actor):
+    token = os.getenv("SUPERVISOR_TOKEN")
+    if not token:
+        raise Problem("לא ניתן להתחבר ל־Home Assistant כדי לקרוא ישויות Person", 503)
+    try:
+        request = Request("http://supervisor/core/api/states", headers={"Authorization":"Bearer " + token})
+        with urlopen(request, timeout=8) as response:
+            states = json.load(response)
+    except (URLError, OSError, ValueError):
+        raise Problem("לא ניתן לקרוא את ישויות Person מ־Home Assistant", 503) from None
+    return [{"entity_id":s["entity_id"],"name":s.get("attributes",{}).get("friendly_name",s["entity_id"]),"user_id":s.get("attributes",{}).get("user_id")}
+            for s in states if isinstance(s,dict) and isinstance(s.get("entity_id"),str)
+            and s["entity_id"].startswith("person.")]
 
 
 def decode_name(value):
@@ -37,7 +54,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "HomeBill/0.1.0"
+    server_version = "HomeBill/0.2.0"
     sys_version = ""
 
     def setup(self):
@@ -84,6 +101,8 @@ class Handler(BaseHTTPRequestHandler):
                 data = store.bootstrap(actor)
                 data.update(timezone=str(self.server.timezone), today=datetime.now(self.server.timezone).date().isoformat(), development=bool(self.server.development_user))
                 return self.send(200, data)
+            if method == "GET" and path == "/api/profile/persons":
+                return self.send(200, [{"entity_id":p["entity_id"],"name":p["name"],"linked":bool(p["user_id"]),"own":p["user_id"]==actor} for p in own_persons(actor)])
             if method == "GET" and path.startswith("/api/groups/"):
                 parts = path.strip("/").split("/")
                 if len(parts) == 4 and parts[3] == "audit":
@@ -91,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
                 if len(parts) == 3:
                     query = parse_qs(url.query)
                     return self.send(200, store.detail(actor, parts[2], query.get("month", [""])[0]))
-            if method == "POST" and path == "/api/command":
+            if method == "POST" and path in ("/api/command", "/api/profile"):
                 if self.headers.get("X-HomeBill") != "1" or self.headers.get("Sec-Fetch-Site") == "cross-site":
                     raise Problem("בקשה לא מורשית", 403)
                 if self.headers.get_content_type() != "application/json":
@@ -106,6 +125,21 @@ class Handler(BaseHTTPRequestHandler):
                     body = json.loads(self.rfile.read(size))
                 except (UnicodeError, json.JSONDecodeError):
                     raise Problem("בקשה לא תקינה") from None
+                if path == "/api/profile":
+                    if not isinstance(body,dict):
+                        raise Problem("נתוני פרופיל לא תקינים")
+                    if body.get("kind") == "guest":
+                        return self.send(200, store.guest_create(actor,body.get("nickname"),body.get("request_id")))
+                    if body.get("kind") == "person":
+                        entities = own_persons(actor)
+                        entity = body.get("person_entity")
+                        matches=[p for p in entities if p["entity_id"]==entity]
+                        if len(matches)!=1:
+                            raise Problem("ישות Person לא נמצאה",404)
+                        if not matches[0]["user_id"]:
+                            raise Problem("לישות Person הזו לא מקושר חשבון Home Assistant")
+                        return self.send(200, store.profile_save(actor,body.get("nickname"),entity,matches[0]["user_id"]))
+                    raise Problem("סוג פרופיל לא תקין")
                 return self.send(200, store.command(actor, body))
             files = {"/": ("index.html", "text/html; charset=utf-8"), "/index.html": ("index.html", "text/html; charset=utf-8"),
                      "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8")}
@@ -140,7 +174,7 @@ def main():
         server = Server((host, int(os.getenv("HOMEBILL_PORT", "8099"))), store, development_user=development, timezone=zone)
     except ZoneInfoNotFoundError:
         raise SystemExit("Invalid timezone in HomeBill options") from None
-    LOG.info("HomeBill 0.1.0 listening on %s:%d; timezone=%s", host, server.server_port, zone)
+    LOG.info("HomeBill 0.2.0 listening on %s:%d; timezone=%s", host, server.server_port, zone)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
