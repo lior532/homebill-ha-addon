@@ -10,3 +10,6 @@
 
 /* Keep header actions together on small screens. */
 @media(max-width:620px){.app-header>.row{grid-template-columns:minmax(0,1.2fr) minmax(0,.7fr) minmax(0,1fr);gap:6px}.app-header>.row #identity{grid-column:1/-1}.app-header>.row button{min-width:0;min-height:44px;padding:6px 3px;font-size:clamp(11px,3.2vw,14px);line-height:1.2;overflow-wrap:anywhere}}
+
+/* A single monthly summary with dividers on phones. */
+@media(max-width:620px){.stats{gap:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}.stats .stat{background:transparent;border:0;border-radius:0;padding:10px 7px}.stats .stat+.stat{border-inline-start:1px solid var(--line)}}

@@ -1,3 +1,7 @@
+# 0.3.3
+
+- Combine the phone summary figures into one panel with dividers.
+
 # 0.3.2
 
 - Keep the three header action buttons on one row on phones.
