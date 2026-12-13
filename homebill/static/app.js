@@ -139,8 +139,8 @@
     await runLoading(async()=>{
       let persons=[], error='';
       try { persons=await api('api/profile/persons'); } catch(e) { error=e.message; }
-      const options=persons.map(p=>'<option value="'+esc(p.entity_id)+'" '+(!p.linked?'disabled':'')+' '+(p.entity_id===boot.user.person_entity?'selected':'')+'>'+esc(p.name)+' ('+esc(p.entity_id)+')'+(!p.linked?' · ללא חשבון':'')+(p.own?' · אני':'')+'</option>').join('');
-      modal('הגדרות פרופילים','<div class="stack"><h3>פרופיל Person</h3><p class="sub">בחרו ישות Person המקושרת לחשבון Home Assistant. בעל החשבון יזוהה אוטומטית בכניסה. שינוי פרופיל קיים זמין לבעל החשבון.</p>'+(error?'<p class="error">'+esc(error)+'</p>':!persons.some(p=>p.linked)?'<p class="sub">לא נמצאה ישות Person המקושרת לחשבון. יש לקשר חשבון בהגדרות אנשים ב־Home Assistant.</p>':'<form id="profile-person" class="form"><label>כינוי<input name="nickname" required maxlength="60"></label><label>ישות Person<select name="person_entity" required>'+options+'</select></label><div class="full"><button class="primary" type="submit">שמירת פרופיל</button></div></form>')+'<section class="section"><h3>פרופיל אורח</h3><p class="sub">אורח משתתף בחלוקת ההוצאות ללא חשבון או גישה ל־Home Assistant. מוסיפים אותו לקבוצה בנפרד.</p><form id="profile-guest" class="row"><label>כינוי<input name="nickname" required maxlength="60"></label><button type="submit">יצירת פרופיל אורח</button></form></section></div>');
+      const options=persons.map(p=>'<option value="'+esc(p.entity_id)+'" '+(p.entity_id===boot.user.person_entity?'selected':'')+'>'+esc(p.name)+' ('+esc(p.entity_id)+')'+(!p.linked?' · ללא אפשרות כניסה':'')+(p.own?' · אני':'')+'</option>').join('');
+      modal('הגדרות פרופילים','<div class="stack"><div class="profile-tabs" role="tablist" aria-label="סוג פרופיל"><button type="button" role="tab" id="person-tab" aria-controls="person-panel" aria-selected="true" data-profile-tab="person">פרופיל Person</button><button type="button" role="tab" id="guest-tab" aria-controls="guest-panel" aria-selected="false" tabindex="-1" data-profile-tab="guest">פרופיל אורח</button></div><section id="person-panel" role="tabpanel" aria-labelledby="person-tab" class="stack"><p class="sub">בחרו ישות Person. כאשר מחובר אליה חשבון Home Assistant, בעל החשבון יזוהה בכניסה. ללא חשבון, ניתן לצרף את האדם לחישובים בלבד.</p>'+(error?'<p class="error">'+esc(error)+'</p>':!persons.length?'<p class="sub">לא נמצאו ישויות Person ב־Home Assistant.</p>':'<form id="profile-person" class="form"><label>כינוי<input name="nickname" required maxlength="60"></label><label>ישות Person<select name="person_entity" required>'+options+'</select></label><div class="full"><button class="primary" type="submit">שמירת פרופיל</button></div></form>')+'</section><section id="guest-panel" role="tabpanel" aria-labelledby="guest-tab" class="stack" hidden><p class="sub">אורח משתתף בחלוקת ההוצאות ללא חשבון או גישה ל־Home Assistant. מוסיפים אותו לקבוצה בנפרד.</p><form id="profile-guest" class="row"><label>כינוי<input name="nickname" required maxlength="60"></label><button type="submit">יצירת פרופיל אורח</button></form></section></div>');
     });
   }
   async function saveProfile(body) {
@@ -185,6 +185,7 @@
   document.addEventListener('click',async event=>{
     const b=event.target.closest('button');if(!b||busy)return;
     const d=b.dataset;
+    if(d.profileTab)selectProfileTab(d.profileTab);
     if(d.person){selected=d.person;render();}
     if(d.expense)expenseDialog(d.expense);
     if(d.hideSettings){settings=false;render();}
@@ -200,6 +201,19 @@
       const labels={'group.create':'פתיחת קבוצה','group.update':'עדכון הגדרות','member.add':'הוספת משתתף','member.remove':'הסרת משתתף','guest.add':'יצירת משתתף ללא חשבון','expense.add':'הוספת הוצאה','expense.update':'עריכת הוצאה','month.close':'סגירת חודש','month.reopen':'פתיחת חודש','payment.add':'תיעוד החזר'};
       modal('היסטוריית שינויים','<div class="stack">'+rows.map(r=>{const info=JSON.parse(r.detail),after=info.after||info;return '<div class="audit-row"><p>'+esc(labels[r.action]||r.action)+' · '+esc(name(r.actor_id))+'</p><p class="sub">'+new Date(r.created_at).toLocaleString('he-IL',{timeZone:boot.timezone})+(after.name?' · '+esc(after.name):'')+(after.month?' · '+esc(after.month):'')+(after.amount?' · '+money(after.amount):'')+'</p></div>';}).join('')+'</div>');
     });
+  });
+  function selectProfileTab(which,focus=false){
+    for(const type of ['person','guest']){
+      const button=$(type+'-tab'),panel=$(type+'-panel');
+      if(!button||!panel)return;
+      const active=type===which;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;panel.hidden=!active;
+      if(active&&focus)button.focus();
+    }
+  }
+  document.addEventListener('keydown',event=>{
+    if(!event.target.matches('[data-profile-tab]')||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    event.preventDefault();const current=event.target.dataset.profileTab;
+    selectProfileTab(event.key==='Home'?'person':event.key==='End'?'guest':current==='person'?'guest':'person',true);
   });
   document.addEventListener('submit',event=>{
     event.preventDefault();if(busy)return;

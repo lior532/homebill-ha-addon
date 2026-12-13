@@ -1,3 +1,9 @@
+# 0.2.1
+
+- Profile settings have separate Person and guest tabs, with keyboard navigation.
+- Person entities without a login can be selected and included in expense sharing without granting them login access.
+- Existing account and guest records are not silently merged if a Person later receives a Home Assistant account.
+
 # 0.2.0
 
 - Profile settings allow creating nicknames linked to Home Assistant Person entities with linked accounts, and standalone guest profiles.
