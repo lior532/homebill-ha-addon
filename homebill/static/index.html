@@ -11,7 +11,7 @@
 <body>
   <header class="app-header">
     <div class="brand"><span class="brand-icon" aria-hidden="true">⌂</span><div><h1>HomeBill</h1><p class="sub">הוצאות משותפות, חשבון ברור</p></div></div>
-    <div class="row header-actions"><span id="identity" class="sub"></span><button type="button" id="design-toggle" aria-pressed="false">ניסיון העיצוב החדש · בטא</button><button type="button" id="profiles">הגדרות פרופילים</button><button type="button" id="refresh">רענון</button><button type="button" id="new-group">＋ קבוצה חדשה</button></div>
+    <div class="row"><span id="identity" class="sub"></span><button type="button" id="profiles">הגדרות פרופילים</button><button type="button" id="refresh">רענון</button><button type="button" id="new-group">＋ קבוצה חדשה</button></div>
   </header>
   <main>
     <p id="notice" role="status" aria-live="polite">טוען את HomeBill…</p>
@@ -21,7 +21,7 @@
       <div class="row between toolbar"><div class="row"><label>קבוצה<select id="group"></select></label><label>חודש<input id="month" type="month" required></label></div><div class="row"><span id="status" class="badge"></span><button type="button" id="settings-button" hidden>הגדרות קבוצה</button></div></div>
       <p id="readonly" class="sub" hidden>צפייה בלבד — אינך חבר בקבוצה ואינך נכלל בחלוקת ההוצאות.</p>
       <section id="settings" class="panel" hidden></section>
-      <div class="people-heading"><h2>משתתפים</h2><span class="sub">בחרו להצגת ההוצאות</span></div><div id="people" class="people" role="group" aria-label="הצגת טבלה לפי משתתף"></div>
+      <div id="people" class="people" role="group" aria-label="הצגת טבלה לפי משתתף"></div>
       <div id="stats" class="stats" aria-live="polite"></div>
       <section class="panel"><div class="row between"><div><h2 id="table-title"></h2><p id="table-sub" class="sub"></p></div><button type="button" id="add" class="primary">＋ הוספת הוצאה</button></div>
         <div class="table-wrap"><table><caption class="sr-only">הוצאות המשתתף בחודש הנבחר</caption><thead><tr><th scope="col">שם ההוצאה</th><th scope="col">תאריך</th><th scope="col">סכום כולל</th><th scope="col">חלק לכל משתתף</th></tr></thead><tbody id="rows"></tbody><tfoot id="table-total"></tfoot></table></div>

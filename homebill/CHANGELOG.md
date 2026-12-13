@@ -1,3 +1,7 @@
+# 0.4.1
+
+- Restore the pre-beta interface and remove the beta design option. Household data remains unchanged.
+
 # 0.4.0
 
 - Offer an optional beta design with a one-click return to the previous layout. The preference is stored per browser and does not modify household data.
