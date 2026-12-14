@@ -1,3 +1,8 @@
+# 0.5.4
+
+- Remove the generic save-success notice and omit the redundant balanced label from the zero monthly balance, retaining errors and nonzero balance directions.
+- Add an RTL back arrow in the app header and center the HomeBill branding.
+
 # 0.5.3
 
 - Combine settlements and repayments into a single expandable card with a down chevron when open and an up chevron when closed.

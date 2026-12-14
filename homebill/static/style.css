@@ -10,3 +10,6 @@
 .receipt-section{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}.receipt-preview{display:grid;gap:6px;color:var(--blue);max-width:100%;width:max-content}.receipt-preview img{display:block;max-width:100%;max-height:180px;object-fit:contain;border-radius:8px}.receipt-section input[type=file]{max-width:100%}
 
 .receipt-section .check input[type=checkbox]{width:19px;flex:0 0 auto}
+
+/* Center the brand independently of the RTL back button. */
+.header-nav{width:100%;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px}.header-nav .brand{grid-column:2;justify-self:center;max-width:100%;min-width:0}.header-nav .brand-icon{flex-shrink:0}.header-nav .brand>div{min-width:0}.header-nav #back-button{grid-column:1;grid-row:1;width:44px;height:44px;display:grid;place-items:center;padding:0;background:transparent;border-color:transparent}.header-nav #back-button:hover:not(:disabled){background:var(--soft);border-color:var(--line)}

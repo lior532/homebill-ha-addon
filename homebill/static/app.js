@@ -79,7 +79,7 @@
         throw error;
       }
       pending=null;$('retry-box').hidden=true;$('dialog').close();calendar=null;
-      try { await load(result.group_id); notice('הפעולה נשמרה בהצלחה.'); }
+      try { await load(result.group_id); notice(''); }
       catch { notice('הפעולה נשמרה, אך רענון הנתונים נכשל. לחצו על רענון לפני פעולה נוספת.',true); }
     });
   }
@@ -88,7 +88,7 @@
     $('status').textContent=detail.status.closed?'חודש סגור':'חודש פתוח';
     $('readonly').hidden=g.is_member;
     $('people').innerHTML=t.people.map(p=>'<button type="button" class="person" data-person="'+p+'" aria-pressed="'+(p===selected)+'">'+esc(name(p))+(p===g.admin_id?' · מנהל/ת':'')+(!g.members.includes(p)?' · היסטוריה':'')+'</button>').join('');
-    $('stats').innerHTML='<div class="stat"><span class="sub">סך הוצאות הקבוצה</span><div class="value">'+money(t.total)+'</div></div><div class="stat"><span class="sub">החלק החודשי לתשלום</span><div class="value">'+money(t.shares[selected])+'</div></div><div class="stat"><span class="sub">יתרה זיכוי</span><div class="value '+(b>0?'good':b<0?'bad':'')+'">'+money(Math.abs(b))+'</div><span class="sub">'+(b>0?'לקבל':b<0?'להחזיר':'מאוזן')+'</span></div>';
+    $('stats').innerHTML='<div class="stat"><span class="sub">סך הוצאות הקבוצה</span><div class="value">'+money(t.total)+'</div></div><div class="stat"><span class="sub">החלק החודשי לתשלום</span><div class="value">'+money(t.shares[selected])+'</div></div><div class="stat"><span class="sub">יתרה זיכוי</span><div class="value '+(b>0?'good':b<0?'bad':'')+'">'+money(Math.abs(b))+ '</div>'+(b===0?'':'<span class="sub">'+(b>0?'לקבל':'להחזיר')+'</span>')+'</div>';
     $('table-title').textContent='ההוצאות של '+name(selected);
     const rows=detail.expenses.filter(e=>e.payer_id===selected);
     $('rows').innerHTML=rows.length?rows.map(e=>'<tr class="expense-row"><td data-label="הוצאה"><button class="link" type="button" data-expense="'+e.id+'">'+esc(e.name)+'</button></td><td class="num" data-label="תאריך">'+displayDate(e.date)+'</td><td class="num" data-label="סכום כולל">'+money(e.amount)+'</td></tr>').join(''):'<tr><td colspan="3" class="empty">אין הוצאות למשתתף הזה בחודש הנבחר</td></tr>';
@@ -183,6 +183,15 @@
     if(!Number.isSafeInteger(result)||result<=0||result>100000000)throw new Error('סכום לא תקין');
     return result;
   }
+  $('back-button').addEventListener('click',()=>{
+    try {
+      const host=window.top;
+      if(host.history.length>1) host.history.back();
+      else if(host!==window) host.location.assign('/');
+    } catch {
+      window.history.back();
+    }
+  });
   $('refresh').addEventListener('click',refresh);
   $('profiles').addEventListener('click',profileSettings);
   $('new-group').addEventListener('click',newGroup);
