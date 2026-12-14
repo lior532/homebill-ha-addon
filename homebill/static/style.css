@@ -16,3 +16,16 @@
 
 /* RTL participant selection: fixed checkbox column and flexible text. */
 #group-create fieldset{display:grid;gap:4px;padding:12px;min-width:0}#group-create .member-choice,#group-create>.check,#group-settings .check{display:grid;grid-template-columns:19px minmax(0,1fr);gap:10px;align-items:center;justify-content:start;text-align:start}#group-create input[type=checkbox],#group-settings input[type=checkbox]{width:19px;min-width:19px;max-width:19px;height:19px;min-height:0;margin:0;padding:0;justify-self:start}#group-create .guest-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;border-top:1px solid var(--line);padding-top:12px;margin-top:6px}#group-create .guest-entry label{display:grid;min-width:0;padding:0}#group-create .draft-guest{display:flex;justify-content:space-between;align-items:center;gap:8px;overflow-wrap:anywhere}#group-create #new-guests:empty{display:none}
+
+/* Prototype: group rarely used actions in an accessible menu. */
+.header-nav #menu-button{grid-column:3;grid-row:1;align-self:start;justify-self:end;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--surface);color:var(--ink)}
+#menu-dialog{width:480px;max-width:calc(100% - 24px);padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:20px}
+#menu-dialog .menu-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:15px;border-bottom:1px solid var(--line)}
+#menu-dialog .menu-top h2{font-size:19px;margin-bottom:3px}#menu-dialog .menu-top #menu-close{width:44px;height:44px;padding:0;flex:none}#menu-dialog .menu-list{display:grid;gap:4px;padding-top:10px}#menu-dialog .menu-list button{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:start;gap:12px;background:transparent;border:0;border-radius:10px;min-height:52px;padding:10px 12px;font-size:15px;font-weight:600}#menu-dialog .menu-list button:hover{background:var(--soft)}#menu-dialog .menu-list button span{font-size:20px;color:var(--sub);font-weight:400}#menu-dialog::backdrop{background:#061019bf}
+@media(max-width:620px){#menu-dialog{width:100%;max-width:100%;max-height:calc(100dvh - 20px);margin:auto 0 0;border-radius:20px 20px 0 0;padding:20px 18px max(20px,env(safe-area-inset-bottom))}.app-header{padding-bottom:4px}.header-nav{gap:8px}}
+
+/* Prototype: open the phone menu from the left edge. */
+@media(max-width:620px){#menu-dialog{position:fixed;left:0;right:auto;top:0;bottom:0;width:min(320px,86vw);max-width:86vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0 20px 20px 0;padding:20px 18px max(20px,env(safe-area-inset-bottom))}}
+
+/* Prototype: align month status with the monthly heading. */
+.workspace-heading>div{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}.workspace-heading h2{order:0;min-width:0}.workspace-heading #status{order:1;margin-bottom:0;flex-shrink:0}

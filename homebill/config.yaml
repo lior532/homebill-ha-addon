@@ -1,5 +1,5 @@
 name: HomeBill
-version: "0.5.7"
+version: "0.5.8"
 slug: homebill
 description: Shared household expenses, monthly settlements and private groups
 url: https://github.com/lior532/homebill-ha-addon

@@ -192,6 +192,9 @@
       window.history.back();
     }
   });
+  $('menu-button').addEventListener('click',()=>{if(!busy)$('menu-dialog').showModal();});
+  $('menu-close').addEventListener('click',()=>$('menu-dialog').close());
+  $('menu-dialog').addEventListener('click',event=>{if(event.target.closest('#profiles,#settings-button,#new-group,#refresh'))$('menu-dialog').close();},true);
   $('refresh').addEventListener('click',refresh);
   $('profiles').addEventListener('click',profileSettings);
   $('new-group').addEventListener('click',newGroup);

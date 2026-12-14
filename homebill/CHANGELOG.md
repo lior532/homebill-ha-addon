@@ -1,3 +1,7 @@
+# 0.5.8
+
+- Move header actions into a left-side menu and align the monthly status with its heading.
+
 # 0.5.7
 
 - Style the existing back chevron as a circular button with a thin border and a subtle blue background; retain its size, position and behavior.

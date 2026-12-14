@@ -12,9 +12,10 @@
   <header class="app-header">
     <div class="header-nav">
       <button type="button" id="back-button" aria-label="חזרה אחורה" title="חזרה אחורה"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+    <button type="button" id="menu-button" aria-label="פתיחת תפריט" aria-haspopup="dialog" aria-controls="menu-dialog"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <div class="brand"><div class="brand-title"><span class="brand-icon" aria-hidden="true">⌂</span><h1>HomeBill</h1></div><p class="sub">הוצאות משותפות, חשבון ברור</p></div>
     </div>
-    <div class="row"><span id="identity" class="sub"></span><button type="button" id="profiles">הגדרות פרופילים</button><button type="button" id="refresh">רענון</button><button type="button" id="settings-button" aria-controls="settings" aria-expanded="false" hidden>הגדרות קבוצה</button><button type="button" id="new-group">＋ קבוצה חדשה</button></div>
+    
   </header>
   <main>
     <p id="notice" role="status" aria-live="polite">טוען את HomeBill…</p>
@@ -35,6 +36,7 @@
       </section>
     </div>
   </main>
+  <dialog id="menu-dialog" aria-labelledby="menu-title"><div class="menu-top"><div><h2 id="menu-title">תפריט</h2><span id="identity" class="sub"></span></div><button type="button" id="menu-close" aria-label="סגירת תפריט">✕</button></div><div class="menu-list"><button type="button" id="profiles">הגדרות פרופילים <span aria-hidden="true">‹</span></button><button type="button" id="settings-button" aria-controls="settings" aria-expanded="false" hidden>הגדרות קבוצה <span aria-hidden="true">‹</span></button><button type="button" id="new-group">פתיחת קבוצה חדשה <span aria-hidden="true">＋</span></button><button type="button" id="refresh">רענון נתונים <span aria-hidden="true">↻</span></button></div></dialog>
   <dialog id="dialog" aria-labelledby="dialog-title"><div class="row between"><h2 id="dialog-title"></h2><button type="button" id="dialog-close" aria-label="סגירת חלון">✕</button></div><div id="dialog-content"></div><p id="dialog-error" class="error" role="alert"></p></dialog>
   <footer>HomeBill <span id="version"></span> · הנתונים נשמרים בשרת הביתי · החזרים הם תיעוד בלבד</footer>
 </body>
