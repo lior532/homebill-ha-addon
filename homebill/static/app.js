@@ -100,8 +100,8 @@
   function renderSettings() {
     $('settings').hidden=!settings||!detail.group.is_admin;
     if($('settings').hidden)return;
-    const g=detail.group,available=boot.users.filter(u=>!g.members.includes(u.id));
-    $('settings').innerHTML='<div class="row between"><h2>הגדרות קבוצה</h2><button type="button" data-hide-settings="yes">סגירה</button></div><form id="group-settings" class="form"><label>שם הקבוצה<input name="name" required maxlength="60" value="'+esc(g.name)+'"></label><label class="check"><input type="checkbox" name="private" '+(g.private?'checked':'')+'> הסתר ממי שאינו חבר בקבוצה</label><div class="full"><button class="primary" type="submit">שמירת הגדרות</button></div></form><section class="section"><h3>ניהול משתתפים</h3><div>'+g.members.map(p=>'<div class="member-row"><span>'+esc(name(p))+(p===g.admin_id?' · מנהל/ת':'')+(directory.get(p)?.guest?' · ללא חשבון':'')+'</span><button type="button" data-remove="'+p+'" '+(p===g.admin_id?'disabled':'')+'>הסרה מהקבוצה</button></div>').join('')+'</div><p class="sub">הוספה והסרה משפיעות על הוצאות חדשות בלבד. הוצאות וחובות קיימים נשמרים.</p>'+(available.length?'<form id="member-add" class="row"><label>משתמש קיים<select name="user_id">'+available.map(u=>'<option value="'+u.id+'">'+esc(u.name)+(u.guest?' · ללא חשבון':'')+'</option>').join('')+'</select></label><button type="submit">הוספה לקבוצה</button></form>':'<p class="sub">אין משתמשים נוספים ברשימה. בעלי חשבון Home Assistant יופיעו אחרי שיפתחו את HomeBill פעם אחת; לאחר מכן לחצו על רענון.</p>')+'<form id="guest-add" class="row"><label>משתתף ללא חשבון<input name="name" required maxlength="60" placeholder="שם המשתתף"></label><button type="submit">יצירה והוספה</button></form><p class="sub">משתתף ללא חשבון נכלל בהתחשבנות, ללא אפשרות כניסה אישית. אין כאן יצירה או מחיקה של חשבונות Home Assistant.</p></section><div><button type="button" id="audit-button">היסטוריית שינויים</button></div>';
+    const g=detail.group,available=boot.users.filter(u=>!u.guest&&!g.members.includes(u.id));
+    $('settings').innerHTML='<div class="row between"><h2>הגדרות קבוצה</h2><button type="button" data-hide-settings="yes">סגירה</button></div><form id="group-settings" class="form"><label>שם הקבוצה<input name="name" required maxlength="60" value="'+esc(g.name)+'"></label><label class="check"><input type="checkbox" name="private" '+(g.private?'checked':'')+'> הסתר ממי שאינו חבר בקבוצה</label><div class="full"><button class="primary" type="submit">שמירת הגדרות</button></div></form><section class="section"><h3>ניהול משתתפים</h3><div>'+g.members.map(p=>'<div class="member-row"><span>'+esc(name(p))+(p===g.admin_id?' · מנהל/ת':'')+(directory.get(p)?.guest?' · ללא חשבון':'')+'</span><button type="button" data-remove="'+p+'" '+(p===g.admin_id?'disabled':'')+'>הסרה מהקבוצה</button></div>').join('')+'</div><p class="sub">הוספה והסרה משפיעות על הוצאות חדשות בלבד. הוצאות וחובות קיימים נשמרים.</p>'+(available.length?'<form id="member-add" class="row"><label>משתמש קיים<select name="user_id">'+available.map(u=>'<option value="'+u.id+'">'+esc(u.name)+(u.guest?' · ללא חשבון':'')+'</option>').join('')+'</select></label><button type="submit">הוספה לקבוצה</button></form>':'<p class="sub">אין משתמשים נוספים ברשימה. בעלי חשבון Home Assistant יופיעו אחרי שיפתחו את HomeBill פעם אחת; לאחר מכן לחצו על רענון.</p>')+'<form id="guest-add" class="row"><label>שם האורח<input name="name" required maxlength="60" placeholder="שם המשתתף"></label><button type="submit">הוספת אורח</button></form><p class="sub">משתתף ללא חשבון נכלל בהתחשבנות, ללא אפשרות כניסה אישית. אין כאן יצירה או מחיקה של חשבונות Home Assistant.</p></section><div><button type="button" id="audit-button">היסטוריית שינויים</button></div>';
   }
   function renderSettlement() {
     $('settle-button').setAttribute('aria-expanded',String(showSettlement));
@@ -145,14 +145,14 @@
   }
   function newGroup() {
     if(!boot)return;
-    modal('פתיחת קבוצה חדשה','<form id="group-create" class="form"><label class="full">שם הקבוצה<input name="name" required maxlength="60" placeholder="למשל: הדירה"></label><fieldset class="full"><legend>משתתפים</legend>'+boot.users.map(u=>'<label><input type="checkbox" name="members" value="'+u.id+'" '+(u.id===boot.user.id?'checked disabled':'')+'>'+esc(u.name)+(u.id===boot.user.id?' · מנהל/ת':'')+'</label>').join('')+'</fieldset><label class="check full"><input type="checkbox" name="private" checked> הסתר ממי שאינו חבר בקבוצה</label><p class="sub full">יוצר הקבוצה מוגדר אוטומטית כמנהל. ניתן להוסיף משתתפים בהמשך מתוך הגדרות הקבוצה.</p><div class="full"><button class="primary" type="submit">יצירת קבוצה</button></div></form>');
+    modal('פתיחת קבוצה חדשה','<form id="group-create" class="form"><label class="full">שם הקבוצה<input name="name" required maxlength="60" placeholder="למשל: הדירה"></label><fieldset class="full"><legend>משתתפים</legend>'+boot.users.filter(u=>!u.guest).map(u=>'<label class="member-choice"><input type="checkbox" name="members" value="'+u.id+'" '+(u.id===boot.user.id?'checked disabled':'')+'>'+esc(u.name)+(u.id===boot.user.id?' · מנהל/ת':'')+'</label>').join('')+'<div id="new-guests" class="stack"></div><div class="guest-entry"><label>הוספת משתתף אורח<input id="guest-name" maxlength="60" placeholder="שם האורח"></label><button type="button" id="draft-guest-add">הוספה</button></div></fieldset><label class="check full"><input type="checkbox" name="private" checked> הסתר ממי שאינו חבר בקבוצה</label><p class="sub full">יוצר הקבוצה מוגדר אוטומטית כמנהל. ניתן להוסיף משתתפים בהמשך מתוך הגדרות הקבוצה.</p><div class="full"><button class="primary" type="submit">יצירת קבוצה</button></div></form>');
   }
   async function profileSettings() {
     await runLoading(async()=>{
       let persons=[], error='';
       try { persons=await api('api/profile/persons'); } catch(e) { error=e.message; }
       const options=persons.map(p=>'<option value="'+esc(p.entity_id)+'" '+(!p.linked?'disabled':'')+' '+(p.entity_id===boot.user.person_entity?'selected':'')+'>'+esc(p.name)+' ('+esc(p.entity_id)+')'+(!p.linked?' · לא מקושר לחשבון':'')+(p.own?' · אני':'')+'</option>').join('');
-      modal('הגדרות פרופילים','<div class="stack"><div class="profile-tabs" role="tablist" aria-label="סוג פרופיל"><button type="button" role="tab" id="person-tab" aria-controls="person-panel" aria-selected="true" data-profile-tab="person">פרופיל Person</button><button type="button" role="tab" id="guest-tab" aria-controls="guest-panel" aria-selected="false" tabindex="-1" data-profile-tab="guest">פרופיל אורח</button></div><section id="person-panel" role="tabpanel" aria-labelledby="person-tab" class="stack"><p class="sub">בחרו ישות Person המקושרת לחשבון Home Assistant. בעל החשבון יזוהה אוטומטית בכניסה.</p>'+(error?'<p class="error">'+esc(error)+'</p>':!persons.some(p=>p.linked)?'<p class="sub">לא נמצאה ישות Person המקושרת לחשבון. יש לקשר חשבון בהגדרות אנשים ב־Home Assistant.</p>':'<form id="profile-person" class="form"><label>כינוי<input name="nickname" required maxlength="60"></label><label>ישות Person<select name="person_entity" required>'+options+'</select></label><div class="full"><button class="primary" type="submit">שמירת פרופיל</button></div></form>')+'</section><section id="guest-panel" role="tabpanel" aria-labelledby="guest-tab" class="stack" hidden><p class="sub">אורח משתתף בחלוקת ההוצאות ללא חשבון או גישה ל־Home Assistant. מוסיפים אותו לקבוצה בנפרד.</p><form id="profile-guest" class="form"><label>כינוי<input name="nickname" required maxlength="60"></label><div class="full"><button class="primary" type="submit">שמירת פרופיל אורח</button></div></form></section></div>');
+       modal('הגדרות פרופילים','<div class="stack"><p class="sub">בחרו ישות Person המקושרת לחשבון Home Assistant. בעל החשבון יזוהה אוטומטית בכניסה.</p>'+(error?'<p class="error">'+esc(error)+'</p>':!persons.some(p=>p.linked)?'<p class="sub">לא נמצאה ישות Person המקושרת לחשבון. יש לקשר חשבון בהגדרות אנשים ב־Home Assistant.</p>':'<form id="profile-person" class="form"><label>כינוי<input name="nickname" required maxlength="60"></label><label>ישות Person<select name="person_entity" required>'+options+'</select></label><div class="full"><button class="primary" type="submit">שמירת פרופיל</button></div></form>')+'</div>');
     });
   }
   async function saveProfile(body) {
@@ -206,7 +206,15 @@
   document.addEventListener('click',async event=>{
     const b=event.target.closest('button');if(!b||busy)return;
     const d=b.dataset;
-    if(d.profileTab)selectProfileTab(d.profileTab);
+    if(b.id==='draft-guest-add'){
+      const input=$('guest-name'), value=input.value.trim();
+      if(!value)return;
+      const row=document.createElement('div');row.className='draft-guest';
+      const hidden=document.createElement('input');hidden.type='hidden';hidden.name='guests';hidden.value=value;
+      const label=document.createElement('span');label.textContent=value+' · אורח';
+      const remove=document.createElement('button');remove.type='button';remove.textContent='הסרה';remove.addEventListener('click',()=>row.remove());
+      row.append(hidden,label,remove);$('new-guests').append(row);input.value='';input.focus();
+    }
     if(d.person){selected=d.person;render();}
     if(d.expense)expenseDialog(d.expense);
     if(d.hideSettings){settings=false;render();}
@@ -227,26 +235,21 @@
       modal('היסטוריית שינויים','<div class="stack">'+rows.map(r=>{const info=JSON.parse(r.detail),after=info.after||info;return '<div class="audit-row"><p>'+esc(labels[r.action]||r.action)+' · '+esc(name(r.actor_id))+'</p><p class="sub">'+new Date(r.created_at).toLocaleString('he-IL',{timeZone:boot.timezone})+(after.name?' · '+esc(after.name):'')+(after.month?' · '+esc(after.month):'')+(after.amount?' · '+money(after.amount):'')+'</p></div>';}).join('')+'</div>');
     });
   });
-  function selectProfileTab(which,focus=false){
-    for(const type of ['person','guest']){
-      const button=$(type+'-tab'),panel=$(type+'-panel');
-      if(!button||!panel)return;
-      const active=type===which;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;panel.hidden=!active;
-      if(active&&focus)button.focus();
-    }
-  }
   document.addEventListener('keydown',event=>{
-    if(!event.target.matches('[data-profile-tab]')||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-    event.preventDefault();const current=event.target.dataset.profileTab;
-    selectProfileTab(event.key==='Home'?'person':event.key==='End'?'guest':current==='person'?'guest':'person',true);
+    if(event.target.id==='guest-name'&&event.key==='Enter'){
+      event.preventDefault();$('draft-guest-add').click();
+    }
   });
   document.addEventListener('submit',async event=>{
     event.preventDefault();if(busy)return;
     const f=event.target,data=new FormData(f),id=f.id;
     try {
-      if(id==='group-create')execute('group.create',{name:data.get('name'),private:data.has('private'),members:data.getAll('members')},true);
+      if(id==='group-create'){
+        const guests=data.getAll('guests'), unadded=$('guest-name').value.trim();
+        if(unadded)guests.push(unadded);
+        execute('group.create',{name:data.get('name'),private:data.has('private'),members:data.getAll('members'),guests},true);
+      }
       if(id==='profile-person')saveProfile({kind:'person',nickname:data.get('nickname'),person_entity:data.get('person_entity')});
-      if(id==='profile-guest')saveProfile({kind:'guest',nickname:data.get('nickname')});
       if(id==='group-settings')execute('group.update',{name:data.get('name'),private:data.has('private')});
       if(id==='member-add')execute('member.add',{user_id:data.get('user_id')});
       if(id==='guest-add')execute('guest.add',{name:data.get('name')});

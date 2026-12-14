@@ -1,3 +1,9 @@
+# 0.5.6
+
+- Create guests directly in new or existing groups; exclude all guests from the global account directory and profile creation.
+- Preserve existing guest memberships and accounting history without a destructive migration.
+- Align participant checkboxes and add a removable guest list in the group creation form.
+
 # 0.5.5
 
 - Use a right-facing chevron for back navigation; center the HomeBill title row with its house icon on the left, aligned with the back button, and center the subtitle below.

@@ -264,14 +264,8 @@ class Store:
             groups = [self.group_info(db, actor, g) for g in db.execute(
                 "SELECT g.* FROM groups g WHERE private=0 OR EXISTS(SELECT 1 FROM members m "
                 "WHERE m.group_id=g.id AND m.user_id=? AND m.active=1) ORDER BY created_at,id", (actor,))]
-            visible_ids = {g["id"] for g in groups}
-            users = []
-            for u in db.execute("SELECT u.id,COALESCE(p.nickname,u.name) AS name,u.guest,u.created_by FROM users u LEFT JOIN profiles p ON p.user_id=u.id ORDER BY u.created_at,u.id"):
-                if not u["guest"] or u["created_by"] == actor or any(
-                    r[0] in visible_ids for r in db.execute("SELECT group_id FROM members WHERE user_id=?", (u["id"],))
-                ):
-                    users.append({"id": u["id"], "name": u["name"], "guest": bool(u["guest"])})
-            return {"user": dict(user), "groups": groups, "users": users, "version": "0.5.0"}
+            users = [dict(u) for u in db.execute("SELECT u.id,COALESCE(p.nickname,u.name) AS name,u.guest FROM users u LEFT JOIN profiles p ON p.user_id=u.id WHERE u.guest=0 ORDER BY u.created_at,u.id")]
+            return {"user": dict(user), "groups": groups, "users": users, "version": "0.5.6"}
 
     def records(self, db, group_id, target_month):
         expenses = []
@@ -404,14 +398,22 @@ class Store:
                 if not isinstance(supplied, list) or any(not isinstance(p, str) for p in supplied) or len(supplied) > 100:
                     raise Problem("רשימת משתתפים לא תקינה")
                 members = list(dict.fromkeys([actor] + supplied))
-                # Only registered accounts or guests already visible to this actor can be reused.
+                # Only registered accounts can be selected from the global directory.
                 directory = {u["id"] for u in self._directory(db, actor)}
                 if not set(members) <= directory:
                     raise Problem("אחד המשתתפים אינו זמין")
                 if type(data.get("private", True)) is not bool:
                     raise Problem("הגדרת פרטיות לא תקינה")
+                guests = data.get("guests", [])
+                if not isinstance(guests, list) or len(members) + len(guests) > 100:
+                    raise Problem("רשימת משתתפים לא תקינה")
+                guest_names = [text(g, "שם אורח", 60) for g in guests]
                 group_id = uid()
                 db.execute("INSERT INTO groups(id,name,admin_id,private,created_at) VALUES(?,?,?,?,?)", (group_id, name, actor, data.get("private", True), now()))
+                for guest_name in guest_names:
+                    person = "guest-" + uid()
+                    db.execute("INSERT INTO users(id,name,guest,created_by,created_at) VALUES(?,?,1,?,?)", (person, guest_name, actor, now()))
+                    members.append(person)
                 db.executemany("INSERT INTO members(group_id,user_id,position) VALUES(?,?,?)", [(group_id, p, i) for i, p in enumerate(members)])
                 detail = {"name": name, "members": members, "private": data.get("private", True)}
             elif action == "group.update":
@@ -437,7 +439,7 @@ class Store:
                     db.execute("UPDATE members SET active=0 WHERE group_id=? AND user_id=?", (group_id, person))
                 else:
                     directory = {u["id"] for u in self._directory(db, actor)}
-                    if person not in directory:
+                    if action == "member.add" and person not in directory:
                         raise Problem("המשתתף אינו זמין")
                     if person in active or len(active) >= 100:
                         raise Problem("המשתתף כבר בקבוצה או שהקבוצה מלאה", 409)
@@ -515,7 +517,5 @@ class Store:
             return result
 
     def _directory(self, db, actor):
-        """Directory visibility without opening another transaction."""
-        visible = {r[0] for r in db.execute("SELECT id FROM groups WHERE private=0 OR EXISTS(SELECT 1 FROM members WHERE group_id=groups.id AND user_id=? AND active=1)", (actor,))}
-        return [dict(u) for u in db.execute("SELECT id,name,guest,created_by FROM users")
-                if not u["guest"] or u["created_by"] == actor or any(r[0] in visible for r in db.execute("SELECT group_id FROM members WHERE user_id=?", (u["id"],)))]
+        """Global directory contains only registered accounts."""
+        return [dict(u) for u in db.execute("SELECT id,name,guest,created_by FROM users WHERE guest=0")]
