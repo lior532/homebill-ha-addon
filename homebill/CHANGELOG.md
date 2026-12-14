@@ -1,3 +1,7 @@
+# 0.5.7
+
+- Style the existing back chevron as a circular button with a thin border and a subtle blue background; retain its size, position and behavior.
+
 # 0.5.6
 
 - Create guests directly in new or existing groups; exclude all guests from the global account directory and profile creation.
