@@ -1,3 +1,7 @@
+# 0.5.5
+
+- Use a right-facing chevron for back navigation; center the HomeBill title row with its house icon on the left, aligned with the back button, and center the subtitle below.
+
 # 0.5.4
 
 - Remove the generic save-success notice and omit the redundant balanced label from the zero monthly balance, retaining errors and nonzero balance directions.
