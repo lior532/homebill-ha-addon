@@ -265,7 +265,7 @@ class Store:
                 "SELECT g.* FROM groups g WHERE private=0 OR EXISTS(SELECT 1 FROM members m "
                 "WHERE m.group_id=g.id AND m.user_id=? AND m.active=1) ORDER BY created_at,id", (actor,))]
             users = [dict(u) for u in db.execute("SELECT u.id,COALESCE(p.nickname,u.name) AS name,u.guest FROM users u LEFT JOIN profiles p ON p.user_id=u.id WHERE u.guest=0 ORDER BY u.created_at,u.id")]
-            return {"user": dict(user), "groups": groups, "users": users, "version": "0.5.8"}
+            return {"user": dict(user), "groups": groups, "users": users, "version": "0.5.9"}
 
     def records(self, db, group_id, target_month):
         expenses = []

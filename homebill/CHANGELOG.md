@@ -1,3 +1,7 @@
+# 0.5.9
+
+- Compact mobile summary cards, color-coded balances and itemized expense rows.
+
 # 0.5.8
 
 - Move header actions into a left-side menu and align the monthly status with its heading.
