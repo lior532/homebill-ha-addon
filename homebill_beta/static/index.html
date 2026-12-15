@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>HomeBill Beta — הוצאות משותפות</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-nav">
+      <button type="button" id="back-button" aria-label="חזרה אחורה" title="חזרה אחורה"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+    <button type="button" id="menu-button" aria-label="פתיחת תפריט" aria-haspopup="dialog" aria-controls="menu-dialog"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="brand"><div class="brand-title"><span class="brand-icon" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="house"><stop stop-color="#65dbde"/><stop offset=".6" stop-color="#a399e7"/><stop offset="1" stop-color="#e29eaa"/></linearGradient></defs><path stroke="url(#house)" stroke-width="2" d="M3 10l9-7 9 7v10h-6v-7H9v7H3z"/></svg></span><h1>HomeBill</h1></div><p class="sub">הוצאות משותפות, חשבון ברור</p></div>
+    </div>
+    
+  </header>
+  <main>
+    <p id="notice" role="status" aria-live="polite">טוען את HomeBill…</p>
+    <section id="retry-box" hidden><p>הבקשה לא הושלמה בוודאות. ניסיון חוזר משתמש באותו מזהה כדי למנוע רישום כפול.</p><button type="button" id="retry">ניסיון חוזר</button></section>
+    <section id="empty" class="panel" hidden><h2>ברוכים הבאים ל־HomeBill</h2><p>פתחו קבוצה ראשונה כדי להתחיל. כל חבר בעל חשבון Home Assistant צריך לפתוח את HomeBill פעם אחת כדי להופיע ברשימת המשתמשים.</p></section>
+    <div id="workspace" hidden>
+      <div class="workspace-heading"><div><span id="status" class="badge" aria-live="polite"></span><h2>המבט החודשי</h2></div></div><div class="row between toolbar"><div class="row"><label><span class="sr-only">קבוצה</span><select id="group"></select></label><label><span class="month-label">חודש</span><input id="month" type="month" required></label></div></div>
+      <p id="readonly" class="sub" hidden>צפייה בלבד — אינך חבר בקבוצה ואינך נכלל בחלוקת ההוצאות.</p>
+      <section id="settings" class="panel" hidden></section>
+      <div class="people-heading"><h3>משתתפים</h3></div><div id="people" class="people" role="group" aria-label="הצגת טבלה לפי משתתף"></div>
+      <section id="stats" aria-live="polite" class="stats" aria-label="סיכום חודשי">
+        <div class="stat"><i class="tile total-icon" aria-hidden="true">
+  <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 23A10.5 10.5 0 1 1 22.5 15.8"/>
+    <path d="M15.8 9.2H11.6a2.1 2.1 0 0 0 0 4.2h2.6a2.1 2.1 0 0 1 0 4.2H10M13 7v2.2m0 8.4v2.1"/>
+    <path d="M10 29l7-7 4 4 8-9m-6 0h6v6"/>
+  </svg>
+</i><div class="label">סך הוצאות הקבוצה</div><div class="value" id="total-value"></div></div>
+        <div class="stat"><i class="tile purple"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l2 1 2-1 3 1 3-1 2 1 2-1v18l-2-1-2 1-3-1-3 1-2-1-2 1zM8 8h8M8 12h5M10 16l2 2 4-4"/></svg></i><div class="label">החלק החודשי לתשלום</div><div class="value violet" id="share-value"></div></div>
+        <div class="stat"><i class="tile teal"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v17M7 21h10M3 6l9-2 9 2M5 7l-3 7h6zM19 7l-3 7h6z"/></svg></i><div class="label" id="balance-label">יתרת זיכוי</div><div class="value cyan" id="balance-value"></div></div></section>
+      <section class="panel expense-panel"><div class="row between expense-heading"><div><h2 id="table-title"></h2></div><button type="button" id="add" class="primary">＋ הוספת הוצאה</button></div>
+        <p class="sub" id="paid-summary"></p>
+        <div class="table-wrap"><table><caption class="sr-only">הוצאות המשתתף בחודש הנבחר</caption><thead><tr><th scope="col">שם ההוצאה</th><th scope="col">תאריך</th><th scope="col">סכום כולל</th></tr></thead><tbody id="rows"></tbody><tfoot id="table-total"></tfoot></table></div>
+      </section>
+      <section id="settlement" class="panel settlement-card" aria-labelledby="settle-button">
+        <button type="button" id="settle-button" aria-controls="settlement-body" aria-expanded="false"><span>התחשבנות והחזרים</span><span class="settlement-chevron" aria-hidden="true"></span></button>
+        <div id="settlement-body" hidden><div id="settlement-content"></div><button type="button" id="close-button" hidden></button></div>
+      </section>
+    </div>
+  </main>
+  <dialog id="menu-dialog" aria-labelledby="menu-title"><div class="menu-top"><div><h2 id="menu-title">תפריט</h2><span id="identity" class="sub"></span></div><button type="button" id="menu-close" aria-label="סגירת תפריט">✕</button></div><div class="menu-list"><button type="button" id="profiles">הגדרות פרופילים <span aria-hidden="true">‹</span></button><button type="button" id="settings-button" aria-controls="settings" aria-expanded="false" hidden>הגדרות קבוצה <span aria-hidden="true">‹</span></button><button type="button" id="new-group">פתיחת קבוצה חדשה <span aria-hidden="true">＋</span></button><button type="button" id="refresh">רענון נתונים <span aria-hidden="true">↻</span></button></div></dialog>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div class="row between"><h2 id="dialog-title"></h2><button type="button" id="dialog-close" aria-label="סגירת חלון">✕</button></div><div id="dialog-content"></div><p id="dialog-error" class="error" role="alert"></p></dialog>
+  <footer>HomeBill Beta <span id="version"></span> · הנתונים נשמרים בשרת הביתי · החזרים הם תיעוד בלבד</footer>
+</body>
+</html>
