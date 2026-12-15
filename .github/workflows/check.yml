@@ -20,4 +20,4 @@ jobs:
       - name: Check frontend syntax
         run: node --check homebill/static/app.js
       - name: Build amd64 app image
-        run: docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.5.9 -t homebill-check ./homebill
+        run: docker build --build-arg BUILD_ARCH=amd64 --build-arg BUILD_VERSION=0.5.10 -t homebill-check ./homebill

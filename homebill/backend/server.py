@@ -55,7 +55,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "HomeBill/0.5.9"
+    server_version = "HomeBill/0.5.10"
     sys_version = ""
 
     def setup(self):
@@ -180,7 +180,7 @@ def main():
         server = Server((host, int(os.getenv("HOMEBILL_PORT", "8099"))), store, development_user=development, timezone=zone)
     except ZoneInfoNotFoundError:
         raise SystemExit("Invalid timezone in HomeBill options") from None
-    LOG.info("HomeBill 0.5.9 listening on %s:%d; timezone=%s", host, server.server_port, zone)
+    LOG.info("HomeBill 0.5.10 listening on %s:%d; timezone=%s", host, server.server_port, zone)
     stop_cleanup = threading.Event()
     def cleanup_loop():
         while not stop_cleanup.is_set():

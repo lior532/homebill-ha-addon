@@ -30,6 +30,9 @@
     $('identity').textContent='מחובר/ת: '+boot.user.name+(boot.development?' · פיתוח מקומי':'');
     $('version').textContent=boot.version;
     $('month').value=targetMonth || today().slice(0,7);
+    $('month-display').textContent = new Intl.DateTimeFormat('he-IL', {
+      month: 'long', year: 'numeric', timeZone: 'UTC'
+    }).format(new Date(currentMonth() + '-01T00:00:00Z'));
     const available=boot.groups.find(g=>g.id===groupId) || boot.groups[0];
     $('empty').hidden=!!available; $('workspace').hidden=!available;
     $('group').innerHTML=boot.groups.map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join('');
@@ -214,6 +217,17 @@
   $('profiles').addEventListener('click',profileSettings);
   $('new-group').addEventListener('click',newGroup);
   $('group').addEventListener('change',()=>{settings=false;selected=null;runLoading(()=>load($('group').value));});
+  const monthInput = $('month');
+  if (monthInput.type === 'month' && monthInput.showPicker) {
+    monthInput.parentElement.classList.add('enhanced');
+    monthInput.addEventListener('click', () => {
+      try {
+        monthInput.showPicker();
+      } catch {
+        monthInput.parentElement.classList.remove('enhanced');
+      }
+    });
+  }
   $('month').addEventListener('change',()=>{if(/^\d{4}-\d{2}$/.test(currentMonth()))runLoading(()=>load());});
   $('settings-button').addEventListener('click',()=>{if(detail?.group.is_admin){settings=!settings;render();}});
   $('add').addEventListener('click',()=>{if(canEdit())expenseDialog();});

@@ -22,7 +22,20 @@
     <section id="retry-box" hidden><p>הבקשה לא הושלמה בוודאות. ניסיון חוזר משתמש באותו מזהה כדי למנוע רישום כפול.</p><button type="button" id="retry">ניסיון חוזר</button></section>
     <section id="empty" class="panel" hidden><h2>ברוכים הבאים ל־HomeBill</h2><p>פתחו קבוצה ראשונה כדי להתחיל. כל חבר בעל חשבון Home Assistant צריך לפתוח את HomeBill פעם אחת כדי להופיע ברשימת המשתמשים.</p></section>
     <div id="workspace" hidden>
-      <div class="workspace-heading"><div><span id="status" class="badge" aria-live="polite"></span><h2>המבט החודשי</h2></div></div><div class="row between toolbar"><div class="row"><label><span class="sr-only">קבוצה</span><select id="group"></select></label><label><span class="month-label">חודש</span><input id="month" type="month" required></label></div></div>
+      <section class="overview" aria-label="המבט החודשי"><div class="line"><h2>המבט החודשי</h2><span id="status" class="badge" aria-live="polite"></span></div><div class="filters">
+    <label class="month">
+      <span>חודש</span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>
+      </svg>
+      <input id="month" type="month" aria-label="חודש" required>
+      <bdi id="month-display" aria-hidden="true"></bdi>
+    </label>
+    <label class="group">
+      <select id="group" aria-label="קבוצה"></select>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+    </label>
+  </div></section>
       <p id="readonly" class="sub" hidden>צפייה בלבד — אינך חבר בקבוצה ואינך נכלל בחלוקת ההוצאות.</p>
       <section id="settings" class="panel" hidden></section>
       <div class="people-heading"><h3>משתתפים</h3></div><div id="people" class="people" role="group" aria-label="הצגת טבלה לפי משתתף"></div>

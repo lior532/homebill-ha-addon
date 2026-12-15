@@ -1,3 +1,7 @@
+# 0.5.10
+
+- Blend the monthly header into the group and month controls with a fading border and floating month label.
+
 # 0.5.9
 
 - Compact mobile summary cards, color-coded balances and itemized expense rows.
