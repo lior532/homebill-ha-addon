@@ -274,10 +274,19 @@ class AccountingTests(unittest.TestCase):
             self.store.login("", "אורח")
         self.assertEqual(self.detail()["expenses"], [])
 
-    def test_private_guests_not_leaked_through_directory(self):
-        self.command("guest.add", {"name": "אורח פרטי"})
-        self.assertFalse(any(u["name"] == "אורח פרטי" for u in self.store.bootstrap(D)["users"]))
-        self.assertTrue(any(u["name"] == "אורח פרטי" for u in self.store.bootstrap(B)["users"]))
+    def test_group_guest_visible_only_inside_its_group(self):
+        guest_id = self.command("guest.add", {"name": "אורח פרטי"})["record_id"]
+        for actor in (A, B, C, D):
+            self.assertNotIn(guest_id, [u["id"] for u in self.store.bootstrap(actor)["users"]])
+        for actor in (A, B, C):
+            self.assertIn(guest_id, [u["id"] for u in self.detail(actor)["users"]])
+        with self.assertRaises(Problem) as denied:
+            self.detail(D)
+        self.assertEqual(denied.exception.status, 404)
+        other = self.command("group.create", {"name": "קבוצה אחרת", "members": [B]})["group_id"]
+        self.assertNotIn(guest_id, [u["id"] for u in self.detail(group=other)["users"]])
+        with self.assertRaises(Problem):
+            self.command("member.add", {"user_id": guest_id}, group=other)
 
     def test_profile_nickname_survives_login_and_preserves_group_history(self):
         self.example()
@@ -297,16 +306,16 @@ class AccountingTests(unittest.TestCase):
         with self.assertRaises(Problem):
             self.store.profile_save(B, "כינוי", "sensor.test", B)
 
-    def test_standalone_guest_has_no_login_and_can_join_group(self):
-        request_id=str(uuid.uuid4())
-        guest=self.store.guest_create(A, "אורח", request_id)
-        self.assertEqual(guest,self.store.guest_create(A,"אורח",request_id))
-        self.assertFalse(any(u["id"] == guest["id"] for u in self.store.bootstrap(D)["users"]))
-        self.command("member.add", {"user_id":guest["id"]})
-        self.expense(A,10000)
-        self.assertIn(guest["id"],self.detail()["expenses"][0]["parts"])
+    def test_guest_created_in_group_shares_expenses_without_login(self):
+        body = self.body("guest.add", {"name": "אורח"})
+        result = self.store.command(A, body)
+        self.assertEqual(self.store.command(A, body), result)
+        guest_id = result["record_id"]
+        self.assertEqual(self.detail()["group"]["members"].count(guest_id), 1)
+        self.expense(A, 10000)
+        self.assertEqual(self.detail()["expenses"][0]["parts"][guest_id], 2500)
         with self.assertRaises(Problem):
-            self.store.login(guest["id"],"אורח")
+            self.store.login(guest_id, "אורח")
 
 
 
