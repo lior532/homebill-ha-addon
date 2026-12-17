@@ -1,3 +1,8 @@
+# 0.5.14
+
+- Use the desktop expense table on phones as well, including column headings and the table total.
+- Keep expense names, dates and total amounts in three columns with compact spacing and wrapping for long names.
+
 # 0.5.13
 
 - Open attached receipts inside HomeBill, retaining the authenticated Ingress path for local and remote access.
