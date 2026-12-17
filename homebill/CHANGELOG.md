@@ -1,3 +1,9 @@
+# 0.5.13
+
+- Open attached receipts inside HomeBill, retaining the authenticated Ingress path for local and remote access.
+- Preserve image proportions and support pinch zoom, zoom buttons, panning, fit-to-screen and loading-error retries.
+- Keep unsaved expense edits when closing the receipt viewer.
+
 # 0.5.12
 
 - Keep participant buttons pill-shaped for short names.
