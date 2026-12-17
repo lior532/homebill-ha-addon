@@ -135,7 +135,7 @@ body {min-height:100vh; background:radial-gradient(ellipse at 8% 7%,#122b36,tran
   .overview .line {padding-inline: 9px}
 }
 .people-heading h3 {font-size:16px}
-.person {border-radius:30px;padding:0 14px}
+.person {border-radius:30px;padding:0 14px;min-width:72px}
 .person[aria-pressed=true] {color:#a6ebed;border-color:#79cbd6;box-shadow:0 0 12px #58bdd022}
 #stats {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:0;background:none;border-radius:0}
 #stats .stat {

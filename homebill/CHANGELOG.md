@@ -1,3 +1,7 @@
+# 0.5.12
+
+- Keep participant buttons pill-shaped for short names.
+
 # 0.5.11
 
 - Use a consistent text color for summary amounts and label the group selector.
