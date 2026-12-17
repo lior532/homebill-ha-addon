@@ -1,3 +1,7 @@
+# 0.5.11
+
+- Use a consistent text color for summary amounts and label the group selector.
+
 # 0.5.10
 
 - Blend the monthly header into the group and month controls with a fading border and floating month label.
