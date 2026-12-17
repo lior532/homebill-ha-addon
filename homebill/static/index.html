@@ -62,6 +62,17 @@
   </main>
   <dialog id="menu-dialog" aria-labelledby="menu-title"><div class="menu-top"><div><h2 id="menu-title">תפריט</h2><span id="identity" class="sub"></span></div><button type="button" id="menu-close" aria-label="סגירת תפריט">✕</button></div><div class="menu-list"><button type="button" id="profiles">הגדרות פרופילים <span aria-hidden="true">‹</span></button><button type="button" id="settings-button" aria-controls="settings" aria-expanded="false" hidden>הגדרות קבוצה <span aria-hidden="true">‹</span></button><button type="button" id="new-group">פתיחת קבוצה חדשה <span aria-hidden="true">＋</span></button><button type="button" id="refresh">רענון נתונים <span aria-hidden="true">↻</span></button></div></dialog>
   <dialog id="dialog" aria-labelledby="dialog-title"><div class="row between"><h2 id="dialog-title"></h2><button type="button" id="dialog-close" aria-label="סגירת חלון">✕</button></div><div id="dialog-content"></div><p id="dialog-error" class="error" role="alert"></p></dialog>
+  <dialog id="receipt-dialog" aria-labelledby="receipt-title" aria-describedby="receipt-status">
+    <header class="receipt-viewer-header"><h2 id="receipt-title">צפייה בחשבונית</h2><button type="button" id="receipt-close" aria-label="סגירת החשבונית" autofocus>✕</button></header>
+    <div class="receipt-toolbar" role="group" aria-label="הגדלה והקטנה">
+      <button type="button" id="receipt-zoom-in" aria-label="הגדלת החשבונית" disabled>+</button>
+      <output id="receipt-zoom" aria-label="רמת הגדלה" dir="ltr">100%</output>
+      <button type="button" id="receipt-zoom-out" aria-label="הקטנת החשבונית" disabled>−</button>
+      <button type="button" id="receipt-fit" disabled>התאמה למסך</button>
+    </div>
+    <div id="receipt-stage" tabindex="0" role="region" aria-label="תמונת חשבונית עם זום וגרירה" aria-busy="true"><img id="receipt-image" alt="החשבונית המצורפת להוצאה" draggable="false" hidden></div>
+    <div class="receipt-viewer-footer"><p id="receipt-status" role="status"></p><button type="button" id="receipt-retry" hidden>ניסיון נוסף</button></div>
+  </dialog>
   <footer>HomeBill <span id="version"></span> · הנתונים נשמרים בשרת הביתי · החזרים הם תיעוד בלבד</footer>
 </body>
 </html>

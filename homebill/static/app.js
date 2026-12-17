@@ -151,11 +151,120 @@
   }
   function receiptFields(expense,write) {
     const attached=expense?.receipt;
-    const view=attached?'<a class="receipt-preview" href="api/receipts/'+encodeURIComponent(expense.id)+'" target="_blank" rel="noopener noreferrer"><img src="api/receipts/'+encodeURIComponent(expense.id)+'" alt="תמונת החשבונית המצורפת"><span>פתיחת החשבונית</span></a>':'';
+    const view=attached?'<button type="button" class="receipt-preview" data-receipt="'+esc(expense.id)+'" aria-haspopup="dialog" aria-controls="receipt-dialog"><img src="api/receipts/'+encodeURIComponent(expense.id)+'" alt="תמונת החשבונית המצורפת"><span>פתיחת החשבונית</span></button>':'';
     const input=write?'<label class="full">צילום חשבונית <span class="sub">אפשר לצלם או לבחור תמונה (JPG, PNG או WebP, עד 5MB)</span><input type="file" name="receipt" accept="image/jpeg,image/png,image/webp"></label>':'';
     const expiry=attached?'<p class="sub">מועד מחיקה מתוכנן: '+esc(new Date(attached.expires_at).toLocaleDateString('he-IL',{timeZone:boot.timezone}))+'</p>':'';
     const remove=attached&&write?'<label class="check full"><input type="checkbox" name="remove_receipt"> הסרת החשבונית</label>':'';
     return '<div class="receipt-section full">'+view+expiry+input+remove+'<p class="sub">תמונות חשבוניות נמחקות אוטומטית לאחר שישה חודשים ממועד הצירוף. פרטי ההוצאה נשמרים.</p></div>';
+  }
+  function createReceiptViewer() {
+    const dialog=$('receipt-dialog'), stage=$('receipt-stage'), image=$('receipt-image');
+    const status=$('receipt-status'), retry=$('receipt-retry'), pointers=new Map();
+    const zoomIn=$('receipt-zoom-in'), zoomOut=$('receipt-zoom-out'), fit=$('receipt-fit');
+    let scale=1, x=0, y=0, width=0, height=0, ready=false, opener=null;
+    const center=points=>({x:points.reduce((sum,p)=>sum+p.x,0)/points.length,y:points.reduce((sum,p)=>sum+p.y,0)/points.length});
+    const distance=points=>Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);
+    function draw() {
+      const sw=stage.clientWidth, sh=stage.clientHeight;
+      x=width*scale<=sw?(sw-width*scale)/2:Math.min(0,Math.max(sw-width*scale,x));
+      y=height*scale<=sh?(sh-height*scale)/2:Math.min(0,Math.max(sh-height*scale,y));
+      image.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+      $('receipt-zoom').textContent=Math.round(scale*100)+'%';
+      zoomIn.disabled=!ready||scale>=8;
+      zoomOut.disabled=!ready||scale<=1;
+      fit.disabled=!ready;
+      stage.classList.toggle('is-zoomed',ready&&scale>1);
+    }
+    function fitImage() {
+      if(!ready||!dialog.open)return;
+      const ratio=Math.min(stage.clientWidth/image.naturalWidth,stage.clientHeight/image.naturalHeight,1);
+      width=image.naturalWidth*ratio;height=image.naturalHeight*ratio;
+      image.style.width=width+'px';image.style.height=height+'px';
+      scale=1;x=0;y=0;draw();
+    }
+    function zoom(value, point={x:stage.clientWidth/2,y:stage.clientHeight/2}) {
+      if(!ready)return;
+      const next=Math.min(8,Math.max(1,value)), factor=next/scale;
+      x=point.x-(point.x-x)*factor;y=point.y-(point.y-y)*factor;
+      scale=next;draw();
+    }
+    function loadImage(id) {
+      ready=false;pointers.clear();image.hidden=true;retry.hidden=true;
+      stage.setAttribute('aria-busy','true');status.textContent='טוען את החשבונית…';draw();
+      // Keep the current origin and Ingress prefix, including remote access through a tunnel.
+      image.src=new URL('api/receipts/'+encodeURIComponent(id),document.baseURI).href;
+    }
+    image.addEventListener('load',()=>{
+      if(!dialog.open)return;
+      ready=true;image.hidden=false;stage.setAttribute('aria-busy','false');
+      status.textContent='אפשר להגדיל בשתי אצבעות או בכפתורים, ולגרור את התמונה המוגדלת.';
+      fitImage();
+    });
+    image.addEventListener('error',()=>{
+      if(!dialog.open)return;
+      ready=false;image.hidden=true;stage.setAttribute('aria-busy','false');draw();retry.hidden=false;
+      status.textContent='לא ניתן לטעון את החשבונית. ייתכן שפג תוקפה או שהחיבור נותק.';
+    });
+    zoomIn.addEventListener('click',()=>zoom(scale*1.5));
+    zoomOut.addEventListener('click',()=>zoom(scale/1.5));
+    fit.addEventListener('click',fitImage);
+    retry.addEventListener('click',()=>loadImage(dialog.dataset.receipt));
+    $('receipt-close').addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('close',()=>{
+      ready=false;pointers.clear();image.removeAttribute('src');image.hidden=true;
+      if(opener?.isConnected)opener.focus();
+      opener=null;
+    });
+    stage.addEventListener('pointerdown',event=>{
+      if(!ready||(event.pointerType==='mouse'&&event.button!==0))return;
+      event.preventDefault();
+      pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+      stage.setPointerCapture(event.pointerId);
+    });
+    stage.addEventListener('pointermove',event=>{
+      if(!pointers.has(event.pointerId))return;
+      event.preventDefault();
+      const previous=[...pointers.values()];
+      pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+      const current=[...pointers.values()], before=center(previous), after=center(current);
+      if(current.length===2){
+        const oldDistance=distance(previous), bounds=stage.getBoundingClientRect();
+        if(oldDistance>0)zoom(scale*distance(current)/oldDistance,{x:before.x-bounds.left,y:before.y-bounds.top});
+      }
+      x+=after.x-before.x;y+=after.y-before.y;draw();
+    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture']){
+      stage.addEventListener(type,event=>pointers.delete(event.pointerId));
+    }
+    stage.addEventListener('wheel',event=>{
+      if(!ready)return;
+      event.preventDefault();
+      const bounds=stage.getBoundingClientRect();
+      zoom(scale*Math.exp(-event.deltaY*.002),{x:event.clientX-bounds.left,y:event.clientY-bounds.top});
+    },{passive:false});
+    stage.addEventListener('dblclick',event=>{
+      const bounds=stage.getBoundingClientRect();
+      zoom(scale>1?1:2,{x:event.clientX-bounds.left,y:event.clientY-bounds.top});
+    });
+    stage.addEventListener('keydown',event=>{
+      if(!ready)return;
+      if(['+','=','-','0','Home','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))event.preventDefault();
+      if(event.key==='+'||event.key==='=')zoom(scale*1.5);
+      if(event.key==='-')zoom(scale/1.5);
+      if(event.key==='0'||event.key==='Home')fitImage();
+      if(event.key==='ArrowLeft')x+=40;
+      if(event.key==='ArrowRight')x-=40;
+      if(event.key==='ArrowUp')y+=40;
+      if(event.key==='ArrowDown')y-=40;
+      draw();
+    });
+    new ResizeObserver(()=>{pointers.clear();fitImage();}).observe(stage);
+    return {open(id,button){
+      if(!detail?.expenses.some(expense=>expense.id===id&&expense.receipt))return;
+      opener=button;dialog.dataset.receipt=id;
+      if(!dialog.open)dialog.showModal();
+      loadImage(id);
+    }};
   }
   function readReceipt(file) {
     if(file.size>5*1024*1024)throw new Error('תמונת החשבונית גדולה מדי. הגודל המרבי הוא 5MB');
@@ -233,11 +342,13 @@
   $('add').addEventListener('click',()=>{if(canEdit())expenseDialog();});
   $('settle-button').addEventListener('click',()=>{showSettlement=!showSettlement;renderSettlement();});
   $('close-button').addEventListener('click',()=>{if(detail?.group.is_admin)closeMonth();});
+  const receiptViewer=createReceiptViewer();
   $('dialog-close').addEventListener('click',()=>{$('dialog').close();calendar=null;});
   $('retry').addEventListener('click',submitPending);
   document.addEventListener('click',async event=>{
     const b=event.target.closest('button');if(!b||busy)return;
     const d=b.dataset;
+    if(d.receipt){receiptViewer.open(d.receipt,b);return;}
     if(b.id==='draft-guest-add'){
       const input=$('guest-name'), value=input.value.trim();
       if(!value)return;
